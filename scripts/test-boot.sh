@@ -94,5 +94,11 @@ while :; do
   [ -n "$N" ] || { echo "the system ended"; break; }
   [ "$T" -lt "$SECONDS_TO_RUN" ] || break
 done 2>&1 | tee "$OUT/progress.log"
+# A screen that stayed dark: where the two processes that draw it wait goes to boot.log
+# (addresses, for scripts/sym.sh).
+if tail -n 3 "$OUT/progress.log" | grep -q 'panel: [0-4]% lit'; then
+  # shellcheck disable=SC2046 # a list of pids
+  kill -30 $(pgrep -u "$(id -u)" -x 'SpringBoard|backboardd') && sleep 10 || true
+fi
 dkill
 scripts/triage-log.sh "$OUT/boot.log" 2>&1 | tee "$OUT/triage.log"
