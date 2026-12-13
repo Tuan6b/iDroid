@@ -11,12 +11,12 @@ one slice.
 Upstream-Status: Pending
 Signed-off-by: Tuan6b <90268324+Tuan6b@users.noreply.github.com>
 ---
- crates/metal2vulkan-runtime/src/tests/view.rs | 26 +++++++++++++++++++
+ crates/metal2vulkan-runtime/src/tests/view.rs | 28 ++++++++++++++++++-
  crates/metal2vulkan-runtime/src/texture.rs    |  7 +++--
- 2 files changed, 31 insertions(+), 2 deletions(-)
+ 2 files changed, 32 insertions(+), 3 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/tests/view.rs b/crates/metal2vulkan-runtime/src/tests/view.rs
-index 46d2e130f40b862e115ce24f3728d8d360d662ff..84de329f41f0096cd52f9f30dc8dd32f5bfbc367 100644
+index 46d2e130f40b862e115ce24f3728d8d360d662ff..d66c0566ff2def7b9a851e426c3446bc9c9c4de3 100644
 --- a/crates/metal2vulkan-runtime/src/tests/view.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/view.rs
 @@ -420,12 +420,38 @@ mod on_device {
@@ -58,6 +58,15 @@ index 46d2e130f40b862e115ce24f3728d8d360d662ff..84de329f41f0096cd52f9f30dc8dd32f
                  (
                      "three faces of a cube",
                      view(&cube, rgba, TextureType::Cube, 0..1, 0..3),
+@@ -517,7 +543,7 @@ mod on_device {
+             // The views outlive their parents' handles, and every gauge falls with the last.
+             drop((flat, array));
+             assert_eq!(fnv(&read(&of_view)), 0x5d01_ec06_0898_5ec5);
+-            drop((views, of_view, formats, cube, six, apple, written));
++            drop((views, of_view, formats, cube, six, lines, apple, written));
+             within("the textures freed", || counters.gauges().textures == 0);
+         });
+     }
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
 index 012f66fa7447d233dd64c376317be9bf3a60f136..695fbd9f5077eaff53a46df3e64f9cb0fbd3df02 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
