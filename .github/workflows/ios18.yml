@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The iPhone XS's firmware (iOS 18.7.9, 22H355) on an arm64 Linux runner, as test.yml's `guest`
+# job has the iPhone 14's: the IPSW from Apple's servers, `fwprep install`, then programs of
+# the firmware's own under ikernel and a boot of the whole system drawn on the CPU.
+#
+# This is the bring-up's test bed, not a gate: every step runs whatever the one before it
+# did, so that one run says as much as it can, and each writes a log that is kept. The logs
+# are text of ours and ikernel's alone (names, sizes, versions, traps): nothing of the
+# firmware is uploaded or cached, the panel's picture included.
+name: iOS 18
+
+on:
+  push:
+    branches: [ios18-xs]
+    paths-ignore: ['site/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEVICE: iPhone11,2
+  IPSW_URL: https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/CF2D9050-DB02-4236-8BCA-B6034061E0A5/iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw
+  IPSW_SHA1: 7f793d359f8bbaabd7658df731ed388664c68ea7
+  IDROID_TARGET: local
+
+jobs:
+  root:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      IDROID_LOCAL_DIR: ${{ github.workspace }}/work/local
+      LOGS: ${{ github.workspace }}/logs
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+      - name: Tools and the runner
+        run: |
+          mkdir -p "$LOGS" "$IDROID_LOCAL_DIR"
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q g++-14 ninja-build zlib1g-dev tesseract-ocr python3-pil >/dev/null
+          { uname -srm; getconf PAGESIZE; nproc; free -g; df -h /
+            grep -m1 -E '^Features' /proc/cpuinfo; grep -m1 -E '^CPU part' /proc/cpuinfo; } | tee "$LOGS/runner.log"
+      - name: ikernel
+        run: |
+          cmake -S . -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_ASM_COMPILER=gcc-14 >/dev/null
+          cmake --build build/cmake 2>&1 | tail -40
+          mkdir -p build/android
+          cp build/cmake/ikernel build/android/ikernel
+      - name: fwprep
+        run: |
+          set -o pipefail
+          (cd tools/fwprep && ./with-apfs.sh vet . && ./with-apfs.sh test .) 2>&1 | tee "$LOGS/fwprep-test.log"
+          scripts/build-fwprep.sh host
+      - name: IPSW
+        run: |
+          curl -g -fsSL --retry 5 --retry-all-errors -C - -o "$IDROID_LOCAL_DIR/fw.ipsw" "$IPSW_URL"
+          echo "$IPSW_SHA1  $IDROID_LOCAL_DIR/fw.ipsw" | sha1sum -c
+          unzip -v "$IDROID_LOCAL_DIR/fw.ipsw" > "$LOGS/ipsw-members.log"
+      - name: Install the firmware
+        run: |
+          set -o pipefail
+          build/host/fwprep install -local-ipsw -device "$DEVICE" -firmware "$IDROID_LOCAL_DIR/firmware" \
+            -root "$IDROID_LOCAL_DIR/root" -ikernel "$PWD/build/android/ikernel" \
+            < "$IDROID_LOCAL_DIR/fw.ipsw" 2>&1 | grep --line-buffered -v '^progress ' | tee "$LOGS/fwprep.log"
+      - name: What the root is
+        if: always()
+        run: |
+          rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
+          scripts/root-info.py "$IDROID_LOCAL_DIR/root" 2>&1 | tee "$LOGS/root.log"
+          du -sh "$IDROID_LOCAL_DIR/root"; df -h /
+      - name: Programs of the firmware
+        if: always()
+        run: |
+          [ -e "$IDROID_LOCAL_DIR/root/sbin/launchd" ] || exit 0
+          for p in "/bin/df -k" "/bin/ps -ax" "/usr/bin/vm_stat" "/usr/bin/hidutil list" "/usr/sbin/ioreg -l" \
+                   "/usr/bin/sw_vers" "/usr/bin/uname -a" "/sbin/mount" "/usr/bin/zprint" "/usr/libexec/xpcproxy"; do
+            [ -e "$IDROID_LOCAL_DIR/root${p%% *}" ] || { echo "== $p: not in this firmware"; continue; }
+            echo "== $p"
+            timeout -k 5 60 scripts/run.sh --log load,missing $p > run.out 2>&1 && s=0 || s=$?
+            tail -n 60 run.out; echo "== $p: exit $s"
+          done 2>&1 | tee "$LOGS/run.log"
+      - name: Boot
+        if: always()
+        run: |
+          [ -e "$IDROID_LOCAL_DIR/root/sbin/launchd" ] || exit 0
+          scripts/test-boot.sh "${BOOT_SECONDS:-600}" "$LOGS" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs
+          path: logs/*.log
