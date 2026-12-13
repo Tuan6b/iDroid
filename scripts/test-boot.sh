@@ -64,11 +64,12 @@ P
     echo "   panel: no frame ($(tail -n 1 "$SHOT/out" | cut -c1-120))"
   fi
 }
-# Where the last frame has the word $1, as "x y" across the panel; nothing if it has not.
-word_at() {
+# Where the last frame has the app whose name is the word $1, as "x y" across the panel; nothing
+# if it has not. The icon is over its name, which is not itself a target.
+icon_at() {
   timeout 60 tesseract "$SHOT/a.png" - tsv 2>/dev/null |
     awk -F'\t' -v word="$1" 'NR == 2 { w = $9; h = $10 }
-      $12 == word { print ($7 + $9 / 2) / w, ($8 + $10 / 2) / h; exit }' || true
+      $12 == word { print ($7 + $9 / 2) / w, ($8 + $10 / 2) / h - 0.035; exit }' || true
 }
 while :; do
   sleep 30
@@ -79,7 +80,7 @@ while :; do
   # Two minutes in, a finger: each round opens Settings where the Home Screen shows it, then
   # swipes up, which leaves the app (or the Lock Screen) for the Home Screen.
   if [ "$T" -ge 120 ]; then
-    AT=$(word_at Settings)
+    AT=$(icon_at Settings)
     if [ -n "$AT" ]; then
       echo "-- tap on Settings ($AT)"
       # shellcheck disable=SC2086 # two numbers
