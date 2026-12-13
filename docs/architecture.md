@@ -174,13 +174,19 @@ and a device tree a board. They are phones to everything that asks (`identity::p
 - **System calls.** XNU 11417 has no Mach message id or trap whose number means something
   else in iOS 27's, so nothing is chosen by firmware: the one table serves both. What only
   iOS 27 calls (`pipe2`, `dup3`) iOS 18 does not know of.
+- **Touches and buttons.** iOS 18's IOKit takes an entry of a HID queue as one header and its
+  events back to back, and a digitizer's numbers in 16.16 fixed point: `hid_pack_darwin24`
+  (`kernel/iokit.cpp`) writes them so for Darwin 24 and older.
+- **Wallpapers.** The Astronomy wallpaper's app is in CoreServices there, not among the staged
+  apps; `fwprep data` sets it aside as it does iOS 27's.
 - **Metal.** The bundle answers the A12's feature profile (6) and the Apple families 1 to 5,
   by `hw.cpufamily`; the A15's on every other machine.
 - **iDroid's guest programs** are built for iOS 18 (`IOS_MIN`), and run on both.
 
 There is no such device in CI: `.github/workflows/ios18.yml` installs this firmware on an
-arm64 Linux runner, runs its programs, the guest and ABI tests, and boots the whole system on
-the CPU with `scripts/test-boot.sh`, which reads the panel with `tesseract`.
+arm64 Linux runner, runs its programs, the guest, ABI and Metal tests, and boots the whole system
+with `scripts/test-boot.sh`, on the CPU and then with Metal on lavapipe. The test taps and swipes,
+and reads the panel with `tesseract`.
 
 ## Hardware rendering
 
