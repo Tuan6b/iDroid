@@ -72,6 +72,7 @@ jobs:
         if: always()
         run: |
           rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
+          set -o pipefail
           scripts/root-info.py "$IDROID_LOCAL_DIR/root" 2>&1 | tee "$LOGS/root.log"
           du -sh "$IDROID_LOCAL_DIR/root"; df -h /
       - name: Programs of the firmware
@@ -89,7 +90,7 @@ jobs:
         if: always()
         run: |
           [ -e "$IDROID_LOCAL_DIR/root/sbin/launchd" ] || exit 0
-          scripts/test-boot.sh "${BOOT_SECONDS:-600}" "$LOGS" || true
+          scripts/test-boot.sh "${BOOT_SECONDS:-600}" "$LOGS"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
