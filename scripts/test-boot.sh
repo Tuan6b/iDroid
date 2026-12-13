@@ -6,7 +6,8 @@
 #   scripts/test-boot.sh [SECONDS [LOG_DIR [ikernel options]]]
 # LOG_DIR (work/local by default) gets boot.log (ikernel's, to triage with triage-log.sh) and
 # progress.log: every half minute the guest's processes, and what the panel shows as numbers
-# and the words tesseract reads on it. No picture is kept: it is the firmware's.
+# and the words tesseract reads on it, before and after a tap and a swipe. No picture is kept:
+# it is the firmware's.
 set -e
 cd "$(dirname "$0")/.."
 IDROID_TARGET=local
@@ -31,11 +32,8 @@ guests() {
     done
   done
 }
-while :; do
-  sleep 30
-  T=$(($(date +%s) - START))
-  N=$(guests | sort | tr '\n' ' ')
-  echo "== ${T}s: $(echo "$N" | wc -w) processes: $N"
+# What the panel shows: a frame's numbers and its words.
+look() {
   if timeout 20 python3 tools/panel.py shot "$SHOT/a.png" >"$SHOT/out" 2>&1; then
     sed "s|$SHOT/||" "$SHOT/out"
     python3 - "$SHOT/a.png" <<'P' || true
@@ -50,6 +48,33 @@ P
       echo "   words: $(timeout 60 tesseract "$SHOT/a.png" - 2>/dev/null | tr -s ' \n' '  ' | cut -c1-600)"
   else
     echo "   panel: no frame ($(tail -n 1 "$SHOT/out" | cut -c1-120))"
+  fi
+}
+# Where the last frame has the word $1, as "x y" across the panel; nothing if it has not.
+word_at() {
+  timeout 60 tesseract "$SHOT/a.png" - tsv 2>/dev/null |
+    awk -F'\t' -v word="$1" 'NR == 2 { w = $9; h = $10 }
+      $12 == word { print ($7 + $9 / 2) / w, ($8 + $10 / 2) / h; exit }' || true
+}
+while :; do
+  sleep 30
+  T=$(($(date +%s) - START))
+  N=$(guests | sort | tr '\n' ' ')
+  echo "== ${T}s: $(echo "$N" | wc -w) processes: $N"
+  look
+  # Two minutes in, a finger: each round opens Settings where the Home Screen shows it, then
+  # swipes up, which leaves the app (or the Lock Screen) for the Home Screen.
+  if [ "$T" -ge 120 ]; then
+    AT=$(word_at Settings)
+    if [ -n "$AT" ]; then
+      echo "-- tap on Settings ($AT)"
+      # shellcheck disable=SC2086 # two numbers
+      timeout 20 python3 tools/panel.py tap $AT || true
+      sleep 8; look
+    fi
+    echo "-- swipe up"
+    timeout 20 python3 tools/panel.py wake swipe 0.5 0.98 0.5 0.3 0.3 || true
+    sleep 4; look
   fi
   [ -n "$N" ] || { echo "the system ended"; break; }
   [ "$T" -lt "$SECONDS_TO_RUN" ] || break

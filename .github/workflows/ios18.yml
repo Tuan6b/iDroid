@@ -169,6 +169,17 @@ jobs:
           [ -e build/guest/hello ] || { echo "no guest programs"; exit 0; }
           set -o pipefail
           scripts/test-abi.sh 2>&1 | tee "$LOGS/abi.log"
+      # The Metal bundle in iOS 18's Metal: a device object, answered from a recorded one
+      # (gpu/record), as there is no GPU here. The boot below draws on the CPU, without it.
+      - name: Metal device
+        if: always()
+        run: |
+          [ -e build/gpu/bundle/reims-graphics.bundle ] || { echo "no Metal bundle"; exit 0; }
+          E="$IDROID_LOCAL_DIR/root/System/Library/Extensions"
+          cp -R build/gpu/bundle/reims-graphics.bundle "$E/"
+          scripts/run.sh --gpu-record "$PWD/gpu/record/adreno840.igdv" --log missing \
+            /usr/local/bin/metaldev 2>&1 | tail -n 200 | tee "$LOGS/metaldev.log"
+          rm -r "$E/reims-graphics.bundle"
       - name: Boot
         if: always()
         run: |
