@@ -444,9 +444,31 @@ var macCodePatches = []codePatch{
 	{addr: 0x181E8C00C, expect: []uint32{0x39556108}, words: []uint32{0x52800008}},
 }
 
-// iOS 18.7.9 (22H355), the iPhone XS's and XS Max's. None of the ones above is made yet:
-// their functions are at other addresses here, where they are there at all.
-var ios18CodePatches = []codePatch{}
+// iOS 18.7.9 (22H355), the iPhone XS's and XS Max's: codePatches' at this cache's addresses,
+// for the same reasons. CA::OGL::Context::push_surface needs none: iOS 18's keeps no list of
+// surfaces to assert on. As for the watch, the words replaced are kept (restoreFile) for
+// ikernel to put back where the GPU's host runs.
+var ios18CodePatches = []codePatch{
+	// The window server's two (windowServerPatches below counts them): AccelServer::renderer()
+	// to Server::sw_renderer(), and CAMetalContextCreate() to NULL.
+	{addr: 0x18476F7C4, expect: []uint32{0xD503237F}, words: []uint32{branch(0x18476F7C4, 0x1849D31B0)}},
+	{addr: 0x184890FF4, expect: []uint32{0xD503237F}, words: []uint32{0xD2800000, 0xD65F03C0}},
+	// PencilKit: +[PKMetalResourceHandler sharedResourceHandlerWithDevice:] makes no handler
+	// for a nil device.
+	{addr: 0x1C4312314, expect: []uint32{0xD503237F}, words: []uint32{cbz64(0x1C4312314, 1, 0x1C43664D0)}},
+	// NeutrinoCore: the failing branch of -[NUDevice_iOS _newRendererWithCIContextOptions:error:]
+	// returns [[NUSoftwareRenderer alloc] init], which makes its own CPU CIContext here: adrp/ldr
+	// the class from the superref at 0x1E7E7AB90, bl objc_alloc, bl init, b to the Metal
+	// branch's tail.
+	{addr: 0x1AA0BB708, sum: "4d78177d7193a58334bb32098fb630d5a087cbe8c145e20fe3d4b9337e092558",
+		words: []uint32{0xF01EEDE8, 0xF945C900, 0x94B74AC0, 0x9402A8E6, branch(0x1AA0BB718, 0x1AA0BB6CC)}},
+	// CoreImage: -[CIContext initWithOptions:] takes the CPU context for the GL one, and has no
+	// nil exit for "GLES but no Metal".
+	{addr: 0x1937BDBD0, sum: "a32cde7009b7f2f9ab12d33aa6c34017a1193d6511e79089d169558d428e1dc6",
+		words: []uint32{0x940DEF7C}}, // bl internalSWContextWithOptions:
+	{addr: 0x1937BDA8C, sum: "155e2a91eeeb063b9bb43254328e06bf77817c0530b13fcbdcd2c1ded78c2720",
+		words: []uint32{0xD503201F}}, // tbz -> nop
+}
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
@@ -460,6 +482,7 @@ var patchesByCache = map[string][]codePatch{
 // present (via idroid-restore / idroid-restore-apps).
 var restoreForGPUByCache = map[string]bool{
 	"5d2c3c24243038ad87c8de1e45cab89c": true,
+	"27b0ca49348e3c879f44c9b8acb8563f": true,
 }
 
 // selectCodePatches chooses the patches for the cache in dir, for the calls that follow.

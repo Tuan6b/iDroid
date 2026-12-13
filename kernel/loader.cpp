@@ -613,9 +613,12 @@ void map_shared_cache(const char* guest_dir) {
   }
   closedir(d);
   if (gpu::present()) {
+    // A cache whose patches fwprep keeps the replaced words of (a watch's, iOS 18's) gets those.
     // An iPad's QuartzCore is the phone's, at the phone's addresses (restore_metal_compositor
     // looks before it writes). macOS has no CPU-only QuartzCore patches to undo.
-    if (identity::ios()) restore_metal_compositor();
+    char kept[path::kMax];
+    snprintf(kept, sizeof kept, "%s/idroid-restore", host);
+    if (identity::ios() && access(kept, R_OK) != 0) restore_metal_compositor();
     else if (!identity::mac()) restore_replaced_words(host);
   }
   if (identity::phone()) set_counter_rate();
