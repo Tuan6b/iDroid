@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tuan6b <90268324+Tuan6b@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 01:02:41 +0700
+Subject: [PATCH] bundle: on iOS the device is the firmware's own chip's
+
+Patch 7 made the device an A15's on every iPhone. iOS 18.7.9's own driver answers profile 6
+on the A12, for which Metal has the Apple families 1 to 5 and no Metal 3, and the system's
+frameworks pick their shaders by those. The chip is hw.cpufamily's: the A15's answers stay
+where it is not the A12.
+
+Upstream-Status: Pending
+---
+ guest/bundle/src/RgfxFeatureProfile.hpp | 37 ++++++++++++++++++-------
+ guest/bundle/src/RgfxMetalDevice.mm     | 16 +++++++++--
+ guest/bundle/tests/serializer_tests.cpp |  2 ++
+ 3 files changed, 43 insertions(+), 12 deletions(-)
+
+diff --git a/guest/bundle/src/RgfxFeatureProfile.hpp b/guest/bundle/src/RgfxFeatureProfile.hpp
+index 360720083235cd9958f8456d9db70331e7f08ba5..95f9ddca763d5fcbb93f39b84a4773c8c6e97333 100644
+--- a/guest/bundle/src/RgfxFeatureProfile.hpp
++++ b/guest/bundle/src/RgfxFeatureProfile.hpp
+@@ -39,32 +39,49 @@ constexpr uint64_t kX86Mac = 10002;
+ // "_limits.maxColorAttachments > 0" (measured under iDroid, 2026-12-08).
+ constexpr uint64_t kIPhoneA15 = 9;
+ 
++// The profile iOS 18.7.9's own driver answers on the A12 (AGXMetalA12's -[AGXA12FamilyDevice
++// featureProfile], read from the iPhone11,2 firmware's shared cache).
++constexpr uint64_t kIPhoneA12 = 6;
++
++// hw.cpufamily of the A12 (Vortex and Tempest).
++constexpr uint32_t kCpuFamilyA12 = 0x07d34b9f;
++
++// The profile of the chip the firmware is for: the A15's but for an A12's.
++constexpr uint64_t forPhone(uint32_t cpuFamily)
++{
++	return cpuFamily == kCpuFamilyA12 ? kIPhoneA12 : kIPhoneA15;
++}
++
+ // The profile the device answers. On macOS: the x86 Macs' that the guest's Metal knows, 10002
+-// where it has the MTLArchitecture class, else 10001. On iOS: the A15's.
+-constexpr uint64_t forGuest(bool metalHasArchitecture)
++// where it has the MTLArchitecture class, else 10001. On iOS: its chip's, by hw.cpufamily.
++constexpr uint64_t forGuest(bool metalHasArchitecture, uint32_t cpuFamily = 0)
+ {
+ #if TARGET_OS_IPHONE
+-	return kIPhoneA15;
++	return forPhone(cpuFamily);
+ #else
+ 	return metalHasArchitecture ? kX86Mac : kX86Mac12;
+ #endif
+ }
+ 
+-// On an iPhone the device is an A15's to the system's frameworks, as its profile says: they
++// On an iPhone the device is its chip's to the system's frameworks, as its profile says: they
+ // pick their paths by the Apple GPU families and the iOS feature sets (MetalPerformanceShaders
+ // makes no device of its own for one of no Apple family, and ends the process there), which a
+ // host's answers, a Mac GPU's, never hold. The A15's answers, by raw value: the Apple families
+ // 1 to 8 (1001 to 1008) and every iOS feature set (0 to 16) yes; the Mac and Mac Catalyst
+ // families (2001, 2002, 4001, 4002) and the macOS and tvOS feature sets (10000 and up) no.
+-// False where the A15's answer is the host's own (the Common and Metal families, and any value
+-// that names nothing here).
+-constexpr bool iPhoneFamily(int64_t family, bool *answer)
++// An A12 has the Apple families 1 to 5, and no Metal 3 (5001 and up), as iOS 18.7.9's own
++// -[_MTLDevice initGPUFamilySupport] has it for that profile.
++// False where the chip's answer is the host's own (the Common families, the A15's Metal ones,
++// and any value that names nothing here).
++constexpr bool iPhoneFamily(int64_t family, uint64_t profile, bool *answer)
+ {
+ #if TARGET_OS_IPHONE
+-	if (family >= 1001 && family <= 1008)
++	const bool a12 = profile == kIPhoneA12;
++	const int64_t last = a12 ? 1005 : 1008;
++	if (family >= 1001 && family <= last)
+ 		return *answer = true, true;
+-	if ((family >= 1009 && family <= 1999) || (family >= 2001 && family <= 2999) ||
+-	    (family >= 4001 && family <= 4999))
++	if ((family > last && family <= 1999) || (family >= 2001 && family <= 2999) ||
++	    (family >= 4001 && family <= 4999) || (a12 && family >= 5001 && family <= 5999))
+ 		return *answer = false, true;
+ #endif
+ 	return false;
+diff --git a/guest/bundle/src/RgfxMetalDevice.mm b/guest/bundle/src/RgfxMetalDevice.mm
+index fa4b61b0c7ebebfb74d5d92cbc58808da060e23e..4c65877142a2fdb9b3e2b5f00315048672723f8b 100644
+--- a/guest/bundle/src/RgfxMetalDevice.mm
++++ b/guest/bundle/src/RgfxMetalDevice.mm
+@@ -31,6 +31,7 @@
+ #include <mach/mach_vm.h>
+ #include <memory>
+ #include <mutex>
++#include <sys/sysctl.h>
+ #include <time.h>
+ #include <vector>
+ 
+@@ -1642,6 +1643,17 @@ RGFX_LOG_UNRECOGNIZED
+ 
+ // --- identity ----------------------------------------------------------------
+ 
++// hw.cpufamily: the chip the system takes itself to run on (RgfxFeatureProfile.hpp).
++static uint32_t rgfxCpuFamily()
++{
++	static const uint32_t family = [] {
++		uint32_t value = 0;
++		size_t size = sizeof value;
++		return sysctlbyname("hw.cpufamily", &value, &size, nullptr, 0) == 0 ? value : 0;
++	}();
++	return family;
++}
++
+ // The host's name of its GPU, as the device info carries it, or "reims-graphics" where it
+ // carries none: the name an arm64 guest's device answers, and the one the arm64e kext states as
+ // the GPU's `model`, which System Information shows (the kext's RgfxDeviceName.hpp).
+@@ -2163,7 +2175,7 @@ static NSString *rgfxHostNameOf(const RgfxCaps &caps)
+ 	// bit the host reports among them; any other value names no family, and is no. On an
+ 	// iPhone the Apple and Mac families are the profile's (RgfxFeatureProfile.hpp).
+ 	bool answer = false;
+-	if (rgfx_profile::iPhoneFamily(static_cast<int64_t>(gpuFamily), &answer))
++	if (rgfx_profile::iPhoneFamily(static_cast<int64_t>(gpuFamily), rgfx_profile::forPhone(rgfxCpuFamily()), &answer))
+ 		return answer;
+ 	return _caps.supportsFamily(static_cast<int64_t>(gpuFamily));
+ }
+@@ -2520,7 +2532,7 @@ static NSString *rgfxHostNameOf(const RgfxCaps &caps)
+ - (NSUInteger)featureProfile
+ {
+ 	static const bool metalHasArchitecture = objc_getClass("MTLArchitecture") != Nil;
+-	const uint64_t profile = rgfx_profile::forGuest(metalHasArchitecture);
++	const uint64_t profile = rgfx_profile::forGuest(metalHasArchitecture, rgfxCpuFamily());
+ 	static std::atomic<bool> logged{false};
+ 	if (!logged.exchange(true)) {
+ 		rgfxLogLine(@"RGFX: feature profile %llu: the guest's Metal %s the MTLArchitecture class "
+diff --git a/guest/bundle/tests/serializer_tests.cpp b/guest/bundle/tests/serializer_tests.cpp
+index 3aa9116b2df56bb49f846f3ee2d27987fe54d4b8..10ed74c4e70241e563691d570c34894d3e9cbf12 100644
+--- a/guest/bundle/tests/serializer_tests.cpp
++++ b/guest/bundle/tests/serializer_tests.cpp
+@@ -798,6 +798,8 @@ void test_feature_profile_for_guest()
+ 	static_assert(rgfx_profile::kX86Mac12 == 10001);
+ 	CHECK(rgfx_profile::forGuest(true) == 10002);  // macOS 13 to 26
+ 	CHECK(rgfx_profile::forGuest(false) == 10001); // macOS 11 and 12
++	CHECK(rgfx_profile::forPhone(0x07d34b9f) == 6); // an iPhone XS (A12)
++	CHECK(rgfx_profile::forPhone(0xda33d83d) == 9); // an iPhone 14 (A15)
+ }
+ 
+ void test_caps()

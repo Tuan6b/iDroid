@@ -26,25 +26,23 @@ env:
   IDROID_TARGET: local
 
 jobs:
-  # iDroid's own guest programs, for iOS 18. The runner is what this firmware asks for: its SDK
-  # is iOS 18's, so that what builds uses nothing newer, and its kernel is of the same XNU as
-  # the firmware's (11417), so that the ABI tests say where iOS 27's records differ from it.
+  # iDroid's own guest programs, with test.yml's SDK (the audio plug-in's and the Metal bundle's
+  # headers are in no iOS 18 SDK) and iOS 18 as the oldest they run on.
   guest-build:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      MACOSX_DEPLOYMENT_TARGET: "15.0"  # the ABI tests, for abi-xnu below
     steps:
       - uses: actions/checkout@v7
       - name: Guest programs
         run: |
           mkdir -p logs
-          { sw_vers; uname -v; xcodebuild -version; xcrun -sdk iphoneos --show-sdk-version; } | tee logs/mac.log
           for s in guest audio dns installer; do
             scripts/build-$s.sh > logs/build-$s.log 2>&1 && echo "ok $s" || { echo "FAILED $s"; tail -30 logs/build-$s.log; }
           done
           rm -rf build/guest/*.dSYM
-      # What it finds is the result, not a failure: the kept records are iOS 27's XNU's.
-      - name: ABI tests on XNU 11417
-        run: scripts/test-abi.sh xnu 2>&1 | tee logs/abi-xnu.log
       - name: Metal bundle
         run: |
           { scripts/gpu-sources.sh reims-vgpu metal2vulkan && scripts/build-gpu.sh bundle; } > logs/build-bundle.log 2>&1 || tail -40 logs/build-bundle.log
@@ -59,10 +57,34 @@ jobs:
             build/guest-dns/
             build/guest-installer/
             build/gpu/bundle/reims-graphics.bundle/
+            build/abi/
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: logs-mac
+          path: logs/*.log
+
+  # The ABI tests on macOS 15, whose kernel is of the same XNU as the firmware's (11417): what
+  # differs here from the kept records, which are iOS 27's XNU's, is what iOS 18 may expect of
+  # ikernel. That is the result, not a failure.
+  abi-xnu:
+    needs: guest-build
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: guest
+          path: build
+      - name: ABI tests on XNU 11417
+        run: |
+          mkdir -p logs; chmod +x build/abi/xnu/*
+          { sw_vers; uname -v; scripts/test-abi.sh xnu; } 2>&1 | tee logs/abi-xnu.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-abi-xnu
           path: |
             logs/*.log
             build/abi/xnu-records/*.txt

@@ -12,6 +12,7 @@
 //  - IOKit Root entry publishes OSKernelCPUType and OSKernelCPUSubtype.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <mach/mach.h>
@@ -698,8 +699,12 @@ int main(void) {
   }
 
   // 14. pipe2(2) and dup3(2) (Darwin 27 syscalls 148 and 149): flag translation,
-  //     register-return pipe2 ABI, and EINVAL validation.
-  {
+  //     register-return pipe2 ABI, and EINVAL validation. iOS 18's libSystem has neither.
+  int (*pipe2)(int *, int) = dlsym(RTLD_DEFAULT, "pipe2");
+  int (*dup3)(int, int, int) = dlsym(RTLD_DEFAULT, "dup3");
+  if (!pipe2 || !dup3) {
+    printf("pipe2+dup3: not in this iOS\n");
+  } else {
     int ok = 1;
     int pfd[2] = {-1, -1};
     if (pipe2(pfd, O_CLOEXEC | O_NONBLOCK) != 0 || pfd[0] < 0 || pfd[1] < 0) {
