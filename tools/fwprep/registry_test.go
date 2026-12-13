@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -520,5 +521,56 @@ func TestRefreshRegistryRebuildsCorruptOrMissing(t *testing.T) {
 	}
 	if _, err := readRegistry(regPath); err != nil {
 		t.Fatalf("rebuilt missing registry.bin invalid: %v", err)
+	}
+}
+
+// What an iPhone XS's root says of itself comes from its tree and its system: the SoC that
+// arm-io names, the kernel of the build, and the panel of the model.
+func TestPhoneXSIdentity(t *testing.T) {
+	node := func(name string, props ...dtProp) *dtNode {
+		return &dtNode{props: append([]dtProp{{name: "name", value: []byte(name + "\x00")}}, props...)}
+	}
+	dt := &dtNode{
+		props: []dtProp{{name: "model", value: []byte("iPhone11,6\x00")},
+			{name: "compatible", value: []byte("D331pAP\x00iPhone11,6\x00AppleARM\x00")},
+			{name: "target-type", value: []byte("D331p\x00")}},
+		children: []*dtNode{
+			node("chosen", dtProp{name: "chip-id", value: u32(0), placeholder: true},
+				dtProp{name: "board-id", value: u32(0), placeholder: true}),
+			node("arm-io", dtProp{name: "compatible", value: []byte("arm-io,t8020\x00")})},
+	}
+	root := t.TempDir()
+	services := filepath.Join(root, "System/Library/CoreServices")
+	if err := os.MkdirAll(services, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePlist(filepath.Join(services, "SystemVersion.plist"),
+		map[string]any{"ProductVersion": "18.7.9", "ProductBuildVersion": "22H355"}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, registryDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeRegistry(dir, dt, nil); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, identityFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"machine=iPhone11,6", "board=D331pAP", "target_type=D331p",
+		"os_version=18.7.9", "os_build=22H355", "cpu_family=0x7d34b9f",
+		"kern_version=" + kernels["22H355"] + "/RELEASE_ARM64_T8020",
+		"panel_width=1242", "panel_height=2688", "panel_ppi=458"} {
+		if !slices.Contains(strings.Split(string(b), "\n"), line) {
+			t.Errorf("identity has no %q:\n%s", line, b)
+		}
+	}
+	chosen := buildRegistry(dt, false).children[1].children[0]
+	for k, want := range map[string][]byte{"chip-id": u32(0x8020), "board-id": u32(0x1A)} {
+		if v, _ := chosen.props.get(k); v == nil || !bytes.Equal([]byte(v.(vData)), want) {
+			t.Errorf("%s = %v, want %v", k, v, want)
+		}
 	}
 }

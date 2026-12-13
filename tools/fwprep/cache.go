@@ -444,11 +444,16 @@ var macCodePatches = []codePatch{
 	{addr: 0x181E8C00C, expect: []uint32{0x39556108}, words: []uint32{0x52800008}},
 }
 
+// iOS 18.7.9 (22H355), the iPhone XS's and XS Max's. None of the ones above is made yet:
+// their functions are at other addresses here, where they are there at all.
+var ios18CodePatches = []codePatch{}
+
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
 var patchesByCache = map[string][]codePatch{
 	"5d2c3c24243038ad87c8de1e45cab89c": watchCodePatches,
 	"c208f2eb29b03d9eba5645fd90e37b16": macCodePatches,
+	"27b0ca49348e3c879f44c9b8acb8563f": ios18CodePatches,
 }
 
 // Caches whose own patches are CPU-only GPU disables that ikernel restores when a GPU is

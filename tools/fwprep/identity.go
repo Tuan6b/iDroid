@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/blacktop/go-plist"
@@ -26,6 +27,52 @@ var panels = map[string][3]int{
 	"MacBookAir10,1": {2560, 1600, 227}, // MacBook Air 13" M1
 	// iPad mini (6th generation)
 	"iPad14,1": {1488, 2266, 326}, "iPad14,2": {1488, 2266, 326},
+	"iPhone11,2": {1125, 2436, 458}, // iPhone XS
+	"iPhone11,6": {1242, 2688, 458}, // iPhone XS Max
+}
+
+// What `uname -v` says on a build, up to the SoC: the kernelcache has it, and no image that
+// install unpacks does. A build that is not here keeps the string ikernel has of its own.
+var kernels = map[string]string{
+	"22H355": "Darwin Kernel Version 24.6.0: Wed Apr 29 20:45:33 PDT 2026; root:xnu-11417.140.69.706.24~1",
+}
+
+// hw.cpufamily by SoC (CPUFAMILY_ARM_* of mach/machine.h), where it is not the phone's.
+var cpuFamilies = map[uint32]uint32{
+	0x8020: 0x07d34b9f, // A12: VORTEX_TEMPEST
+}
+
+// socID is the SoC the tree is for, which names it in arm-io's compatible ("arm-io,t8020"):
+// what iBoot puts in chip-id, a placeholder in the firmware's tree. 0 where there is none.
+func socID(dt *dtNode) uint32 {
+	for _, c := range dt.children {
+		if n, _ := c.prop("name"); cstr(n) != "arm-io" {
+			continue
+		}
+		v, _ := c.prop("compatible")
+		id, err := strconv.ParseUint(strings.TrimPrefix(cstr(v), "arm-io,t"), 16, 32)
+		if err == nil {
+			return uint32(id)
+		}
+	}
+	return 0
+}
+
+// systemVersion is the version and the build of the root that dir is the registry's of;
+// empty for a directory with nothing else in it.
+func systemVersion(dir string) (version, build string) {
+	var sv struct {
+		ProductVersion      string
+		ProductBuildVersion string
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "../../../..", "System/Library/CoreServices/SystemVersion.plist"))
+	if err != nil {
+		return "", ""
+	}
+	if _, err := plist.Unmarshal(b, &sv); err != nil {
+		return "", ""
+	}
+	return sv.ProductVersion, sv.ProductBuildVersion
 }
 
 // writeIdentity writes or removes the identity beside the registry in dir, which is
@@ -51,15 +98,15 @@ func writeIdentity(dir string, dt *dtNode) error {
 	if strings.HasPrefix(model, "iPad") {
 		lines = append(lines, "hostname=iPad")
 	}
-	var sv struct {
-		ProductVersion      string
-		ProductBuildVersion string
-	}
-	root := filepath.Join(dir, "../../../..")
-	if b, err := os.ReadFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist")); err == nil {
-		if _, err := plist.Unmarshal(b, &sv); err == nil {
-			lines = append(lines, "os_version="+sv.ProductVersion, "os_build="+sv.ProductBuildVersion)
+	soc := socID(dt)
+	if version, build := systemVersion(dir); version != "" {
+		lines = append(lines, "os_version="+version, "os_build="+build)
+		if k, ok := kernels[build]; ok {
+			lines = append(lines, fmt.Sprintf("kern_version=%s/RELEASE_ARM64_T%04X", k, soc))
 		}
+	}
+	if f, ok := cpuFamilies[soc]; ok {
+		lines = append(lines, fmt.Sprintf("cpu_family=%#x", f))
 	}
 	if p, ok := panels[model]; ok {
 		lines = append(lines, fmt.Sprintf("panel_width=%d", p[0]), fmt.Sprintf("panel_height=%d", p[1]),

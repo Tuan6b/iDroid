@@ -239,13 +239,26 @@ var phoneAdded = map[string][]kv{
 	},
 }
 
-// What differs on a watch (Watch7,1: S9, board 8): the chip, and a panel at @2x. Set by
+// What iBoot would fill in of its own on the other phones: the fills above are the iPhone 14's.
+var phoneFills = map[string]map[string][]byte{
+	"iPhone11,2": {
+		"model-number":            []byte("MT9E2\x00"),
+		"regulatory-model-number": []byte("A2097\x00"),
+		"board-id":                u32(0x0E),
+	},
+	"iPhone11,6": {
+		"model-number":            []byte("MT502\x00"),
+		"regulatory-model-number": []byte("A2101\x00"),
+		"board-id":                u32(0x1A),
+	},
+}
+
+// What differs on a watch (Watch7,1: S9, board 8): the board, and a panel at @2x. Set by
 // buildRegistry for the tree it is given. The watch's tree keeps the fuse state its template has:
 // the phone's stands in for an activation a phone needs before SpringBoard shows its Home Screen,
 // and nothing of a watch's boot here was found to need one (its setup is pairing, which the
 // firmware's own ForceNoBuddy leaves out: data.go).
 var watchFills = map[string][]byte{
-	"chip-id":                 u32(0x8310),
 	"board-id":                u32(0x08),
 	"regulatory-model-number": []byte("A2978\x00"),
 }
@@ -272,6 +285,7 @@ func padAdded() map[string][]kv {
 
 var deviceFills map[string][]byte
 var deviceAdded map[string][]kv
+var deviceSoC uint32 // the tree's own chip-id, 0 where it names no SoC
 
 // Nodes left out: hardware whose absence the system handles (xART: no gigalocker, no SEP
 // object storage).
@@ -296,6 +310,8 @@ func dtToNodes(n *dtNode, id *ids) *regNode {
 		if p.placeholder {
 			if f, ok := deviceFills[p.name]; ok {
 				props.set(p.name, vData(f))
+			} else if p.name == "chip-id" && deviceSoC != 0 {
+				props.set(p.name, vData(u32(deviceSoC)))
 			} else if f, ok := fills[p.name]; ok {
 				props.set(p.name, vData(f))
 			}
@@ -376,8 +392,8 @@ func cameraServices(id *ids) []*regNode {
 
 func buildRegistry(dt *dtNode, camera bool) *regNode {
 	id := &ids{0x100000100}
-	deviceFills, deviceAdded = nil, phoneAdded
 	m, _ := dt.prop("model")
+	deviceFills, deviceAdded, deviceSoC = phoneFills[cstr(m)], phoneAdded, socID(dt)
 	watch := strings.HasPrefix(cstr(m), "Watch")
 	if watch {
 		deviceFills, deviceAdded = watchFills, watchAdded
@@ -860,6 +876,9 @@ func writeRegistry(dir string, dt *dtNode, keepTree []byte) error {
 		reg = buildMacRegistry(dt)
 	} else {
 		reg = buildRegistry(dt, false)
+		if _, build := systemVersion(dir); kernels[build] != "" {
+			reg.props.set("IOKitBuildVersion", vStr(kernels[build]))
+		}
 	}
 	return writeRegistryAndStamp(dir, nodeValue(reg), stampFor(dt))
 }

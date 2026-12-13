@@ -57,6 +57,9 @@ var firmwares = map[string]firmwareSet{
 	macDevice: {25595954706, "141-12228-174.dmg.aea", 11274289152, "141-12293-176.dmg.aea", 2415919104, "141-12233-179.dmg", 54525952, "DeviceTree.j313ap.im4p", 43208},
 	// iPad mini (6th generation), Wi-Fi: iPadOS 27.2.1 (24B156), laid out as the phone's.
 	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, "", 0, "DeviceTree.j310ap.im4p", 40079},
+	// iPhone XS and XS Max: iOS 18.7.9 (22H355), one IPSW whose images both use.
+	"iPhone11,2": {8848346273, "094-32673-023.dmg.aea", 6710886400, "094-33029-023.dmg.aea", 1677721600, "", 0, "DeviceTree.d321ap.im4p", 36350},
+	"iPhone11,6": {8848346273, "094-32673-023.dmg.aea", 6710886400, "094-33029-023.dmg.aea", 1677721600, "", 0, "DeviceTree.d331pap.im4p", 36339},
 }
 
 // members are what install reads of the firmware's IPSW, the device tree first; the
