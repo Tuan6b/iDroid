@@ -31,6 +31,14 @@ set -eu
 . "$(dirname "$0")/../gpu/env.sh"
 DIST=$GPU_OUT/dist
 T=aarch64-linux-android
+TCC=$CC_aarch64_linux_android TCXX=$CXX_aarch64_linux_android
+HOST_LIBS="-lmediandk -lnativewindow -landroid -static-libstdc++"
+# IDROID_TARGET=local: lib and host for this machine (arm64 Linux) and its Vulkan driver, with no
+# display (gpu/host/display_out.hpp). SDL, the library's window there, is built with it.
+if [ "${IDROID_TARGET:-}" = local ]; then
+    T=aarch64-unknown-linux-gnu
+    TCC=${CC:-cc} TCXX=${CXX:-c++} HOST_LIBS="-pthread -ldl"
+fi
 
 build_lib() {
     # The metal2vulkan working copy's directory name: reims-vgpu's patch series points Cargo
@@ -47,7 +55,7 @@ build_lib() {
     cp "$RVG/target/$T/release/libreims_vgpu_c.so" "$DIST/lib/libreims_vgpu.so"
     cp "$RVG/target/$T/release/reims-vgpu-compile" "$DIST/bin/"
     cp "$RVG/crates/reims-vgpu-c/include/reims_vgpu.h" "$DIST/include/"
-    "$CC_aarch64_linux_android" -std=c11 -Wall -Wextra -Werror -pedantic -I "$DIST/include" \
+    "$TCC" -std=c11 -Wall -Wextra -Werror -pedantic -I "$DIST/include" \
         "$RVG/crates/reims-vgpu-c/tests/c/harness.c" -L "$DIST/lib" -lreims_vgpu \
         -Wl,-rpath,'$ORIGIN/../lib' -o "$DIST/bin/harness"
     echo "built $DIST"
@@ -141,10 +149,11 @@ build_host() {
     mkdir -p "$H/bin" "$H/lib"
     cp "$DIST/lib/libreims_vgpu.so" "$H/lib/"
     cp "$DIST/bin/reims-vgpu-compile" "$H/bin/"
-    "$CXX_aarch64_linux_android" -std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter \
+    # shellcheck disable=SC2086 # a list of options
+    "$TCXX" -std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter \
         -I "$DIST/include" -I "$RVG/crates/reims-vgpu-graphics/include" -I "$RVG/guest/kext/src" \
         -I "$REPO/kernel" "$REPO/gpu/host/gpu-host.cpp" -o "$H/bin/gpu-host" \
-        -L "$DIST/lib" -lreims_vgpu -lmediandk -lnativewindow -landroid -static-libstdc++ \
+        -L "$DIST/lib" -lreims_vgpu $HOST_LIBS \
         -Wl,-rpath,'$ORIGIN/../lib:$ORIGIN'
     echo "built $H/bin/gpu-host"
 }

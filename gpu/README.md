@@ -138,6 +138,22 @@ What the boot switches off, and why, is in `scripts/boot-gpu.sh`: Core Animation
 precompiled pipelines, compressed images and compute blurs (it blurs with render passes),
 the GPU for `cameracaptured`, SwiftUI's RenderBox on the GPU.
 
+## Without a device
+
+On an arm64 Linux machine the host draws through whatever Vulkan driver is there, Mesa's lavapipe
+on the CPU included. It shows no window: ikernel's panel link reads the picture out of the
+surfaces' memory, as it does for a CPU boot. The iOS 18 workflow runs the Metal tests and a boot
+of the whole system this way (`.github/workflows/ios18.yml`, which names the packages the build
+takes).
+
+```sh
+IDROID_TARGET=local scripts/build-gpu.sh lib host
+scripts/gpu-local.sh start
+scripts/run.sh --gpu @idroid-gpu-local /usr/local/bin/metaltri          # IDROID_TARGET=local
+scripts/test-boot.sh 600 work/local $(scripts/gpu-local.sh options)
+scripts/gpu-local.sh stop
+```
+
 ## Tests
 
 ```sh

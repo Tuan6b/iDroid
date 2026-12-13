@@ -12,6 +12,28 @@
 // run as the app's user carries the packets: `relay` is its command line, to which the number
 // of the inherited socket is appended.
 #pragma once
+#ifndef __ANDROID__
+// A host on a computer (scripts/build-gpu.sh, IDROID_TARGET=local) has no app to show frames in.
+#include <stdint.h>
+
+#include <string>
+
+class DisplayOut {
+ public:
+  explicit DisplayOut(void (*say)(const char* fmt, ...)) : say_(say) {}
+  bool start(uint32_t, uint32_t, const std::string&) {
+    say_("--display: this host has no display");
+    return false;
+  }
+  uint32_t width() const { return 0; }
+  uint32_t height() const { return 0; }
+  bool showing() { return false; }
+  void note_presented() {}
+
+ private:
+  void (*say_)(const char* fmt, ...);
+};
+#else
 #include <android/hardware_buffer.h>
 #include <android/native_window.h>
 #include <media/NdkImageReader.h>
@@ -409,3 +431,4 @@ class DisplayOut {
   double since_ = 0;
   uint32_t frames_ = 0, presented_ = 0, released_ = 0, dropped_ = 0, waited_ = 0, failures_ = 0;
 };
+#endif  // __ANDROID__
