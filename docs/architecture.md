@@ -77,8 +77,9 @@ preparation step, compiled both as `libfwprep.so` for the Android app and as a h
    sensor services in the existing registry and leaves the Data volume in place.
 5. **Data volume (`fwprep data`).** Creates what a restore leaves on an iPhone: Data volume
    directories, persona manifest, finished Setup Assistant state, missing-hardware daemons
-   disabled, lock screen switched off (`SBDontLockEver` as a managed preference; keep it
-   with `-lockscreen` / `IDROID_LOCKSCREEN=1`), and the sparse APFS disk image formatted by
+   disabled, lock screen switched off (`SBDontLockEver` and, for
+   iOS 18's first screen, `SBDontLockAfterCrash` as managed preferences; keep it with
+   `-lockscreen` / `IDROID_LOCKSCREEN=1`), and the sparse APFS disk image formatted by
    the firmware's own `newfs_apfs` (what `/dev/disk0s1` reads as for boot-time `fsck`; the
    files themselves live in the root directory).
 6. **Launchd jobs (`fwprep job`).** Registers iDroid's own guest daemons into the firmware's

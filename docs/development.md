@@ -148,8 +148,9 @@ Run automatically by `run.sh`, `boot.sh`, and `demo.sh`, `scripts/prepare-data.s
 (directories, persona manifest, finished Setup Assistant, disabled missing-hardware daemons,
 and the sparse APFS image at `/dev/disk0s1` formatted by the firmware's `newfs_apfs`).
 
-By default `fwprep data` disables the lock screen via SpringBoard's `SBDontLockEver` managed
-preference. Set `IDROID_LOCKSCREEN=1` in the environment to keep the lock screen enabled.
+By default `fwprep data` disables the lock screen via SpringBoard's `SBDontLockEver` and
+`SBDontLockAfterCrash` managed preferences. Set `IDROID_LOCKSCREEN=1` in the environment to
+keep the lock screen enabled.
 
 ### Shared cache patches (`tools/fwprep/cache.go`)
 

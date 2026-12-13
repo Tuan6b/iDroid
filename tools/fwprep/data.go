@@ -84,16 +84,18 @@ func prepareData(root, ikernel string, lockscreen bool) error {
 	}
 	// No lock screen: the phone is a window on an Android device, which has its own. With
 	// SpringBoard's SBDontLockEver the boot ends at the Home Screen, the screen stays on (no
-	// auto-lock) and the side button does not lock. Set as a managed preference of the user
-	// (what a configuration profile would leave), not in com.apple.springboard.plist, which
-	// SpringBoard rewrites.
+	// auto-lock) and the side button does not lock. iOS 18's SpringBoard reads that only after
+	// it has chosen its first screen, and SBDontLockAfterCrash before. Set as managed
+	// preferences of the user (what a configuration profile would leave), not in
+	// com.apple.springboard.plist, which SpringBoard rewrites.
 	managed := filepath.Join(v, "Managed Preferences/mobile")
 	if err := os.MkdirAll(managed, 0o755); err != nil {
 		return err
 	}
 	if lockscreen {
 		os.Remove(filepath.Join(managed, "com.apple.springboard.plist"))
-	} else if err := writePlist(filepath.Join(managed, "com.apple.springboard.plist"), map[string]any{"SBDontLockEver": true}); err != nil {
+	} else if err := writePlist(filepath.Join(managed, "com.apple.springboard.plist"), map[string]any{
+		"SBDontLockEver": true, "SBDontLockAfterCrash": true}); err != nil {
 		return err
 	}
 	// An 8-bit framebuffer (BGRA). The firmware's display has extended colour
