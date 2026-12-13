@@ -149,7 +149,7 @@ takes).
 ```sh
 IDROID_TARGET=local scripts/build-gpu.sh lib host
 scripts/gpu-local.sh start
-scripts/run.sh --gpu @idroid-gpu-local /usr/local/bin/metaltri          # IDROID_TARGET=local
+scripts/run.sh --gpu $PWD/work/local/gpu-home/gpu.sock /usr/local/bin/metaltri  # IDROID_TARGET=local
 scripts/test-boot.sh 600 work/local $(scripts/gpu-local.sh options)
 scripts/gpu-local.sh stop
 ```

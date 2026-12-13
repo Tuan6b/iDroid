@@ -37,7 +37,7 @@ HOST_LIBS="-lmediandk -lnativewindow -landroid -static-libstdc++"
 # display (gpu/host/display_out.hpp). SDL, the library's window there, is built with it.
 if [ "${IDROID_TARGET:-}" = local ]; then
     T=aarch64-unknown-linux-gnu
-    TCC=${CC:-cc} TCXX=${CXX:-c++} HOST_LIBS="-pthread -ldl"
+    TCC=${CC:-clang} TCXX=${CXX:-clang++} HOST_LIBS="-pthread -ldl"
 fi
 
 build_lib() {

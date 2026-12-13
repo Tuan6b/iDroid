@@ -12,13 +12,14 @@
 set -e
 cd "$(dirname "$0")/.."
 D="${IDROID_LOCAL_DIR:-$PWD/work/local}"
-SOCKET=@idroid-gpu-local
+SOCKET="$D/gpu-home/gpu.sock"  # in a directory of this user alone: the host takes whoever connects
 case "$1" in
 start)
     LOG="${2:-$D/gpu-host.log}"
     mkdir -p "$D/gpu-home/tmp"
+    chmod 700 "$D/gpu-home"
     # shellcheck disable=SC2086 # a list of options
-    HOME="$D/gpu-home" TMPDIR="$D/gpu-home/tmp" setsid build/gpu/host/bin/gpu-host ${HOST_FLAGS--v} $SOCKET \
+    HOME="$D/gpu-home" TMPDIR="$D/gpu-home/tmp" setsid build/gpu/host/bin/gpu-host ${HOST_FLAGS--v} "$SOCKET" \
         > "$LOG" 2>&1 < /dev/null &
     echo $! > "$D/gpu-host.pid"
     i=0
