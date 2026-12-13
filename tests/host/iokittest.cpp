@@ -43,6 +43,7 @@ int deallocate(uint64_t, uint64_t) { return 0; }
 
 namespace identity {
 unsigned display_scale() { return 2; }
+const char* os_release() { return "27.2.0"; }
 bool mac() { return false; }
 const Identity& get() {
   static Identity i;
