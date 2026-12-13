@@ -15,6 +15,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -1608,11 +1609,59 @@ void touches_note(uint64_t arrived, uint64_t stamped) {
   moves = 0;
 }
 
+// iOS 18 (Darwin 24) takes a queue entry's events another way than iOS 27, which the events
+// here are laid out for: one header, then the events' data one after the other with no header
+// of their own; and the numbers of a digitizer's and a pointer's event are 16.16 fixed point,
+// not doubles, among the same fields in the same order. Which of the releases between changed
+// it is not known. `in` as for iOS 27, the size of what is written to `out`, which is no larger.
+uint32_t hid_pack_darwin24(const uint8_t* in, uint32_t size, uint8_t* out) {
+  constexpr uint32_t kHeader = 28;
+  memcpy(out, in, kHeader);
+  uint8_t* to = out + kHeader;
+  for (uint32_t at = kHeader; at < size; at += kHeader) {
+    const uint8_t* from = in + at;
+    uint8_t* const event = to;
+    uint32_t head[2];  // the event's size and its type
+    memcpy(head, from, sizeof head);
+    // The fields, a word each but for d, a double; a minus is a word of padding.
+    const char* fields = head[1] == 11 /*digitizer*/ ? "uuuuddduuuuuudddu-dddddduuu-"
+                         : head[1] == 17 /*pointer*/ ? "uuuudddu-"
+                                                     : nullptr;
+    at += head[0];
+    if (!fields) {
+      memcpy(to, from, head[0]);
+      to += head[0];
+      continue;
+    }
+    for (; *fields; ++fields) {
+      if (*fields == 'd') {
+        double v;
+        memcpy(&v, from, sizeof v);
+        const int32_t fixed = static_cast<int32_t>(v * 65536.0);
+        memcpy(to, &fixed, 4);
+      } else if (*fields != '-') {
+        memcpy(to, from, 4);
+      }
+      from += *fields == 'd' ? 8 : 4;
+      to += *fields == '-' ? 0 : 4;
+    }
+    head[0] = static_cast<uint32_t>(to - event);
+    memcpy(event, head, 4);
+  }
+  return static_cast<uint32_t>(to - out);
+}
+
 // IOSharedDataQueue::enqueue. Lock held. Nothing before the client has given its port: the
 // reader is only told when the queue goes from empty to not, so an event queued before then
 // would leave every later one unread.
 void hid_enqueue(HidService& d, const void* data, uint32_t size) {
   if (!d.queue || !d.notify_port) return;
+  static const bool darwin24 = atoi(identity::os_release()) <= 24;
+  uint8_t packed[1200];  // the most: a hand and five fingers, 188 bytes each
+  if (darwin24 && size <= sizeof packed) {
+    size = hid_pack_darwin24(static_cast<const uint8_t*>(data), size, packed);
+    data = packed;
+  }
   uint32_t head = __atomic_load_n(&d.queue[1], __ATOMIC_ACQUIRE);
   uint32_t tail = __atomic_load_n(&d.queue[2], __ATOMIC_ACQUIRE);
   uint8_t* entries = reinterpret_cast<uint8_t*>(d.queue + 3);
