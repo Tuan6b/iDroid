@@ -152,7 +152,8 @@ func moveReplace(src, dst string) error {
 // /Applications so LaunchServices registers them in place on first boot instead of
 // SystemAppMigrator copying ~1 GB through installd. Auto-removable wallpaper proxy apps
 // in prunedPosterApps are moved aside into staged_system_apps/.pruned (including on
-// already-staged roots) so PosterBoard does not spawn a boot-time extension burst.
+// already-staged roots, and from CoreServices) so PosterBoard does not spawn a boot-time
+// extension burst.
 func stageSystemApps(root string) error {
 	staged := filepath.Join(root, "private/var/staged_system_apps")
 	pruned := filepath.Join(staged, ".pruned")
@@ -177,10 +178,13 @@ func stageSystemApps(root string) error {
 	}
 
 	for name := range prunedPosterApps {
-		src := filepath.Join(apps, name)
-		if _, err := os.Lstat(src); err == nil {
-			if err := moveReplace(src, filepath.Join(pruned, name)); err != nil {
-				return err
+		// iOS 18 has AegirProxyApp on the System volume.
+		for _, dir := range []string{apps, filepath.Join(root, "System/Library/CoreServices")} {
+			src := filepath.Join(dir, name)
+			if _, err := os.Lstat(src); err == nil {
+				if err := moveReplace(src, filepath.Join(pruned, name)); err != nil {
+					return err
+				}
 			}
 		}
 	}

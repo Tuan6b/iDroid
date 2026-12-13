@@ -33,6 +33,11 @@ func TestStageSystemApps(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "Applications/PridePosterApp.app"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// iOS 18 has one of them on the System volume.
+	aegir := filepath.Join(root, "System/Library/CoreServices/AegirProxyApp.app")
+	if err := os.MkdirAll(aegir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := stageSystemApps(root); err != nil {
 		t.Fatalf("stageSystemApps: %v", err)
@@ -43,7 +48,10 @@ func TestStageSystemApps(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(staged, "Calculator.app")); !os.IsNotExist(err) {
 		t.Fatalf("staged Calculator.app still exists: %v", err)
 	}
-	for _, poster := range []string{"EmojiPoster.app", "PridePosterApp.app"} {
+	if _, err := os.Stat(aegir); !os.IsNotExist(err) {
+		t.Fatalf("AegirProxyApp.app should not be in CoreServices")
+	}
+	for _, poster := range []string{"EmojiPoster.app", "PridePosterApp.app", "AegirProxyApp.app"} {
 		if _, err := os.Stat(filepath.Join(root, "Applications", poster)); !os.IsNotExist(err) {
 			t.Fatalf("poster proxy %s should not be in /Applications", poster)
 		}
