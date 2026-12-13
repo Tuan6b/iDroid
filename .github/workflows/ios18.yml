@@ -13,7 +13,7 @@ name: iOS 18
 on:
   push:
     branches: [ios18-xs]
-    paths-ignore: ['site/**', '**/*.md']
+    paths-ignore: ['app/**', 'docker/**', 'site/**', '**/*.md']
   workflow_dispatch:
 
 permissions:

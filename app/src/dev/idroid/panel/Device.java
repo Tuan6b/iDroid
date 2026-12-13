@@ -11,9 +11,9 @@ import java.nio.file.Files;
 
 /**
  * Each device has its own firmware (tools/fwprep/install.go lists the same members).
- * The iPhone uses files/ itself. Apple Watch, iPad and Mac use files/watch/, files/pad/
- * and files/mac/ respectively. The guide's welcome step or Settings selects one device at
- * a time and records its model in files/device, absent for the phone.
+ * The iPhone 14 uses files/ itself. The iPhone XS and XS Max, Apple Watch, iPad and Mac use
+ * files/xs/, files/xsmax/, files/watch/, files/pad/ and files/mac/. The guide's welcome step or Settings selects one device at
+ * a time and records its model in files/device, absent for the iPhone 14.
  */
 enum Device {
     PHONE("iPhone14,7", "iPhone 14", "iPhone", "iOS", "27.2.1", "24B156", null,
@@ -24,6 +24,24 @@ enum Device {
             new long[] {51588L, 2415919104L, 8388608000L},
             new long[] {14_487_942_246L, 6_388_701_698L, 10_000_000L, 10_000_000L, 300_000_000L},
             50_000_000_000L, 1170f / 2532f, 1170),
+    /** iPhone XS (A12, D321AP): iOS 18, laid out as the iPhone 14's firmware is. */
+    PHONE_XS("iPhone11,2", "iPhone XS", "iPhone", "iOS", "18.7.9", "22H355", "xs",
+            "https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/CF2D9050-DB02-4236-8BCA-B6034061E0A5/"
+                    + "iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw",
+            8848346273L,
+            new String[] {"Firmware/all_flash/DeviceTree.d321ap.im4p", "094-33029-023.dmg.aea", "094-32673-023.dmg.aea"},
+            new long[] {36356L, 1677721600L, 6710886400L},
+            new long[] {13_300_000_000L, 4_300_000_000L, 10_000_000L, 10_000_000L, 300_000_000L},
+            42_000_000_000L, 1125f / 2436f, 1125),
+    /** iPhone XS Max (A12, D331pAP): iOS 18, laid out as the iPhone 14's firmware is. The XS's IPSW. */
+    PHONE_XS_MAX("iPhone11,6", "iPhone XS Max", "iPhone", "iOS", "18.7.9", "22H355", "xsmax",
+            "https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/CF2D9050-DB02-4236-8BCA-B6034061E0A5/"
+                    + "iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw",
+            8848346273L,
+            new String[] {"Firmware/all_flash/DeviceTree.d331pap.im4p", "094-33029-023.dmg.aea", "094-32673-023.dmg.aea"},
+            new long[] {36354L, 1677721600L, 6710886400L},
+            new long[] {13_300_000_000L, 4_300_000_000L, 10_000_000L, 10_000_000L, 300_000_000L},
+            42_000_000_000L, 1242f / 2688f, 1242),
     /** Apple Watch Series 9, 41 mm. Its firmware has no OS cryptex: the shared cache is on the System volume. */
     WATCH("Watch7,1", "Apple Watch Series 9", "Apple Watch", "watchOS", "27.2", "24S118", "watch",
             "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/"
@@ -109,12 +127,17 @@ enum Device {
         return n;
     }
 
+    /** Whether the device is an iPhone, of any model. */
+    boolean phone() {
+        return this == PHONE || this == PHONE_XS || this == PHONE_XS_MAX;
+    }
+
     /**
      * Whether the device's system is iOS, a phone's or an iPad's: with SpringBoard, the apps
      * of the App Store's kind, and room for iDroid's own daemons, which are built for it.
      */
     boolean ios() {
-        return this == PHONE || this == PAD;
+        return phone() || this == PAD;
     }
 
     /** The device tree's file name (the download keeps the base name). */
@@ -131,11 +154,11 @@ enum Device {
     }
 
     /**
-     * The devices in the order the guide and Settings list them: the phone, then the others
-     * from the nearest to it to the furthest.
+     * The devices in the order the guide and Settings list them: the phones, then the others
+     * from the nearest to them to the furthest.
      */
     static Device[] listed() {
-        return new Device[] {PHONE, PAD, MAC, WATCH};
+        return new Device[] {PHONE, PHONE_XS, PHONE_XS_MAX, PAD, MAC, WATCH};
     }
 
     /** Whether this device's firmware is installed (Kernel.hasFirmware, for any device; makes no directory). */

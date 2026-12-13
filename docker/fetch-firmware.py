@@ -31,6 +31,32 @@ DEVICES = {
             "141-10327-223.dmg.aea": 8388608000,
         },
     },
+    "iPhone11,2": {
+        "name": "iPhone XS (iOS 18.7.9 / 22H355)",
+        "url": (
+            "https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/"
+            "CF2D9050-DB02-4236-8BCA-B6034061E0A5/"
+            "iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw"
+        ),
+        "members": {
+            "Firmware/all_flash/DeviceTree.d321ap.im4p": 36356,
+            "094-33029-023.dmg.aea": 1677721600,
+            "094-32673-023.dmg.aea": 6710886400,
+        },
+    },
+    "iPhone11,6": {
+        "name": "iPhone XS Max (iOS 18.7.9 / 22H355)",
+        "url": (
+            "https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/"
+            "CF2D9050-DB02-4236-8BCA-B6034061E0A5/"
+            "iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw"
+        ),
+        "members": {
+            "Firmware/all_flash/DeviceTree.d331pap.im4p": 36354,
+            "094-33029-023.dmg.aea": 1677721600,
+            "094-32673-023.dmg.aea": 6710886400,
+        },
+    },
     "Watch7,1": {
         "name": "Apple Watch Series 9 (watchOS 27.2 / 24S118)",
         "url": (

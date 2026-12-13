@@ -46,7 +46,7 @@ if ! dsh "[ -e $D/root/private/var/.data-volume ]"; then
 fi
 scripts/build-fwprep.sh host
 rm -rf build/registry  # the registry, its version and the device tree, as the app keeps them
-build/host/fwprep registry -root build/registry work/fw/dt/d27ap.dtree
+build/host/fwprep registry -root build/registry "${IDROID_DTREE:-work/fw/dt/d27ap.dtree}"
 R=build/registry/System/Library/Caches/idroid
 dsh "mkdir -p $D/root/System/Library/Caches/idroid"
 for f in registry.bin registry.version DeviceTree; do dpush "$R/$f" "$D/root/System/Library/Caches/idroid/$f"; done
