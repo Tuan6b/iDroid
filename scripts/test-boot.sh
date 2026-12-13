@@ -21,7 +21,21 @@ OUT="${2:-$D}"
 dkill
 dput build/android/ikernel "$IK"
 scripts/prepare-data.sh >/dev/null
-setsid "$IK" --root "$D/root" --log missing "$@" /sbin/launchd > "$OUT/boot.log" 2>&1 < /dev/null &
+setsid "$IK" --root "$D/root" --battery-socket "$D/battery.sock" --log missing "$@" /sbin/launchd > "$OUT/boot.log" 2>&1 < /dev/null &
+# The battery, as the app sends it (kernel/hostlink.h): with no reading the gauge is empty, and
+# iOS 18 puts its low battery alert over the Home Screen.
+python3 - "$D/battery.sock" <<'P' &
+import socket, struct, sys, time
+for _ in range(100):
+    try:
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(sys.argv[1])
+        # 80%, discharging, on battery, present, 25.0 C, 3900 mV, -200 mA, 2500 mAh, 10 cycles
+        s.sendall(struct.pack("<I9i", 0x54424449, 80, 3, 0, 1, 250, 3900, -200, 2500, 10))
+        break
+    except OSError:
+        time.sleep(0.02)
+P
 SHOT="$(mktemp -d)"
 trap 'dkill; rm -rf "$SHOT"' EXIT
 START=$(date +%s)
