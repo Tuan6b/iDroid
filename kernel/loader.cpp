@@ -284,57 +284,93 @@ void restore_replaced_words(const char* host_dir) {
 // time from the constant and an event's from the timebase: at 13 MHz every event is in its
 // future, and none ever plays. The constants, literals each library keeps one of, get the
 // clock's rate, in this process's copy of the pages (its children inherit it). The addresses
-// are the known cache's, the literals of these values that the code next to them converts a
+// are the known caches', the literals of these values that the code next to them converts a
 // time with; where one holds another value the cache is another, and none is touched. Not a
 // patch of fwprep's (codePatches): the value is the device's that runs the system, and a
 // cache may be prepared on another machine.
 void set_counter_rate() {
   constexpr double kPhoneRate = 24000000.0;
   const double rate = static_cast<double>(commpage::frequency());
-  if (rate == kPhoneRate) return;
-  static const uint64_t kSecondsPerTick[] = {
-      0x19F1C62F0,  // AudioToolboxCore
-      0x1B2551B70,  // AudioToolbox (the haptic server and its synthesizer)
-      0x1C1260F88,  // AVFAudio
-      0x206EEF170,  // libAudioDSP
-      0x20DB734B0,  // PHASE
-      0x2265294A8,  // libEmbeddedSystemAUs
-      0x22BEA84B8,  // CoreAudio
-      0x22C2318F8,  // VoiceProcessor
-      0x22C306EC0,  // CoreHaptics
-      0x24BC61C90,  // CoreMIDI
-      0x2833A3D10,  // GameControllerServer
-      0x2C69B7320,  // libAudioDSPCore
-  };
-  static const uint64_t kTicksPerSecond[] = {
-      0x19F1C5EF0,  // AudioToolboxCore
-      0x1B2551A20,  // AudioToolbox
-      0x1C1260F90,  // AVFAudio
-      0x206EEFDD0,  // libAudioDSP
-      0x2070822E8,  // AudioDSPGraph
-      0x20DB73500,  // PHASE
-      0x226528FE8,  // libEmbeddedSystemAUs
-      0x22BEA82F8,  // CoreAudio
-      0x22C231B98,  // VoiceProcessor
-      0x2C0DB7CD8,  // caulk
+  struct Literals { uint64_t seconds_per_tick[16], ticks_per_second[16]; };  // each ends at a 0
+  static const Literals kCaches[] = {
+      {   // iOS 27.2.1
+          {
+              0x19F1C62F0,  // AudioToolboxCore
+              0x1B2551B70,  // AudioToolbox (the haptic server and its synthesizer)
+              0x1C1260F88,  // AVFAudio
+              0x206EEF170,  // libAudioDSP
+              0x20DB734B0,  // PHASE
+              0x2265294A8,  // libEmbeddedSystemAUs
+              0x22BEA84B8,  // CoreAudio
+              0x22C2318F8,  // VoiceProcessor
+              0x22C306EC0,  // CoreHaptics
+              0x24BC61C90,  // CoreMIDI
+              0x2833A3D10,  // GameControllerServer
+              0x2C69B7320,  // libAudioDSPCore
+          },
+          {
+              0x19F1C5EF0,  // AudioToolboxCore
+              0x1B2551A20,  // AudioToolbox
+              0x1C1260F90,  // AVFAudio
+              0x206EEFDD0,  // libAudioDSP
+              0x2070822E8,  // AudioDSPGraph
+              0x20DB73500,  // PHASE
+              0x226528FE8,  // libEmbeddedSystemAUs
+              0x22BEA82F8,  // CoreAudio
+              0x22C231B98,  // VoiceProcessor
+              0x2C0DB7CD8,  // caulk
+          },
+      },
+      {   // iOS 18.7.9 for the iPhone XS
+          {
+              0x190282570,  // AudioToolboxCore
+              0x19E285AC8,  // AVFAudio
+              0x1A4411BD0,  // AudioToolbox
+              0x1BAB1BBC8,  // CoreHaptics
+              0x1BB1511F0,  // CoreAudio
+              0x1BB9C3EA0,  // libAudioDSP
+              0x1DD535918,  // CoreMIDI
+              0x21AF5E4B0,  // libAudioDSPCore
+              0x21B4D0460,  // libEmbeddedSystemAUs
+              0x2203AB4F8,  // GameController
+              0x221C76378,  // PHASE
+          },
+          {
+              0x190282530,  // AudioToolboxCore
+              0x19E285AD0,  // AVFAudio
+              0x1A4411A18,  // AudioToolbox
+              0x1BB150FD8,  // CoreAudio
+              0x1BB9C3740,  // libAudioDSP
+              0x2105590B0,  // caulk
+              0x21B4CFFE0,  // libEmbeddedSystemAUs
+              0x221C763E0,  // PHASE
+              0x2468A3E98,  // AudioDSPGraph
+          },
+      },
   };
   auto holds = [](uint64_t addr, double v) {
     return vm::range_in_guest(addr, sizeof v) && !vm::is_free(addr, sizeof v) &&
            memcmp(reinterpret_cast<void*>(addr), &v, sizeof v) == 0;
   };
-  bool known = true;
-  for (uint64_t a : kSecondsPerTick) known = known && holds(a, 1 / kPhoneRate);
-  for (uint64_t a : kTicksPerSecond) known = known && holds(a, kPhoneRate);
+  // `each` of a cache's literals with its value at `hz`, until one says no.
+  auto all = [](const Literals& c, double hz, auto each) {
+    for (const uint64_t* a = c.seconds_per_tick; *a; ++a) if (!each(*a, 1 / hz)) return false;
+    for (const uint64_t* a = c.ticks_per_second; *a; ++a) if (!each(*a, hz)) return false;
+    return true;
+  };
+  const Literals* known = nullptr;
+  for (const Literals& c : kCaches) if (all(c, kPhoneRate, holds)) known = &c;
   if (!known) {
     logf("ikernel: the cache's audio libraries are not the ones known: their clock stays at 24 MHz");
     return;
   }
+  if (rate == kPhoneRate) return;
   auto put = [](uint64_t addr, double v) {
     if (!vm::write_code(addr, &v, sizeof v))
       fatal("cache constant at %#llx: %s", (unsigned long long)addr, strerror(errno));
+    return true;
   };
-  for (uint64_t a : kSecondsPerTick) put(a, 1 / rate);
-  for (uint64_t a : kTicksPerSecond) put(a, rate);
+  all(*known, rate, put);
 }
 
 constexpr uint32_t kSvcInsn = 0xD4001001u;           // svc #0x80
