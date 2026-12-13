@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The iPhone XS's firmware (iOS 18.7.9, 22H355) on an arm64 Linux runner, as test.yml's `guest`
-# job has the iPhone 14's: the IPSW from Apple's servers, `fwprep install`, then programs of
-# the firmware's own under ikernel and a boot of the whole system drawn on the CPU.
+# The iPhone XS's and XS Max's firmware (iOS 18.7.9, 22H355) on an arm64 Linux runner, and beside
+# them the iPhone 14's (iOS 27.2.1), so that what iOS 18 alone does shows: the IPSW from Apple's
+# servers, `fwprep install`, then programs of the firmware's own under ikernel and a boot of the
+# whole system, drawn on the CPU and then by the GPU's host on Mesa's lavapipe.
 #
 # This is the bring-up's test bed, not a gate: every step runs whatever the one before it
 # did, so that one run says as much as it can, and each writes a log that is kept. The logs
@@ -20,9 +21,6 @@ permissions:
   contents: read
 
 env:
-  DEVICE: iPhone11,2
-  IPSW_URL: https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/CF2D9050-DB02-4236-8BCA-B6034061E0A5/iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw
-  IPSW_SHA1: 7f793d359f8bbaabd7658df731ed388664c68ea7
   IDROID_TARGET: local
 
 jobs:
@@ -120,7 +118,7 @@ jobs:
       - name: A device of it
         run: |
           { vulkaninfo --summary 2>&1 | tail -40
-            timeout 20 build/gpu/host/bin/gpu-host -v @idroid-gpu-ci 2>&1 || echo "exit $?"; } | tee logs/gpu-device.log
+            timeout 20 build/gpu/host/bin/gpu-host -v "$RUNNER_TEMP/gpu.sock" 2>&1 || echo "exit $?"; } | tee logs/gpu-device.log
           grep -q 'listening on' logs/gpu-device.log
       - uses: actions/upload-artifact@v7
         if: always()
@@ -136,9 +134,26 @@ jobs:
   root:
     needs: [guest-build, gpu-host]
     if: ${{ !cancelled() }}
+    name: ${{ matrix.device }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone11,2
+            url: &ios18 https://updates.cdn-apple.com/2026WinterFCS/fullrestores/122-55581/CF2D9050-DB02-4236-8BCA-B6034061E0A5/iPhone11,2,iPhone11,4,iPhone11,6_18.7.9_22H355_Restore.ipsw
+            sha1: &ios18-sha1 7f793d359f8bbaabd7658df731ed388664c68ea7
+          - device: iPhone11,6
+            url: *ios18
+            sha1: *ios18-sha1
+          - device: iPhone14,7
+            url: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
+            sha1: 1bec373e71369bc58e960ee20a9e00a95ce0edb8
     env:
+      DEVICE: ${{ matrix.device }}
+      IPSW_URL: ${{ matrix.url }}
+      IPSW_SHA1: ${{ matrix.sha1 }}
       IDROID_LOCAL_DIR: ${{ github.workspace }}/work/local
       LOGS: ${{ github.workspace }}/logs
     steps:
@@ -234,7 +249,7 @@ jobs:
           {
             metal --gpu-record "$PWD/gpu/record/adreno840.igdv" /usr/local/bin/metaldev
             scripts/gpu-local.sh start "$LOGS/gpu-tests-host.log" && {
-              for t in metaldev metaltri metalsurf metalblur metalfetch; do metal --gpu @idroid-gpu-local /usr/local/bin/$t; done
+              for t in metaldev metaltri metalsurf metalblur metalfetch; do metal --gpu "$IDROID_LOCAL_DIR/gpu-home/gpu.sock" /usr/local/bin/$t; done
               scripts/gpu-local.sh stop
             }
           } 2>&1 | tee "$LOGS/metal.log"
@@ -258,5 +273,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: logs
+          name: logs-${{ matrix.device }}
           path: logs/**/*.log
