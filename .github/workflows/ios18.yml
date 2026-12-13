@@ -26,9 +26,52 @@ env:
   IDROID_TARGET: local
 
 jobs:
+  # iDroid's own guest programs, for iOS 18. The runner is what this firmware asks for: its SDK
+  # is iOS 18's, so that what builds uses nothing newer, and its kernel is of the same XNU as
+  # the firmware's (11417), so that the ABI tests say where iOS 27's records differ from it.
+  guest-build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Guest programs
+        run: |
+          mkdir -p logs
+          { sw_vers; uname -v; xcodebuild -version; xcrun -sdk iphoneos --show-sdk-version; } | tee logs/mac.log
+          for s in guest audio dns installer; do
+            scripts/build-$s.sh > logs/build-$s.log 2>&1 && echo "ok $s" || { echo "FAILED $s"; tail -30 logs/build-$s.log; }
+          done
+          rm -rf build/guest/*.dSYM
+      # What it finds is the result, not a failure: the kept records are iOS 27's XNU's.
+      - name: ABI tests on XNU 11417
+        run: scripts/test-abi.sh xnu 2>&1 | tee logs/abi-xnu.log
+      - name: Metal bundle
+        run: |
+          { scripts/gpu-sources.sh reims-vgpu metal2vulkan && scripts/build-gpu.sh bundle; } > logs/build-bundle.log 2>&1 || tail -40 logs/build-bundle.log
+          ls -d build/gpu/*/*.bundle
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: guest
+          path: |
+            build/guest/
+            build/guest-audio/
+            build/guest-dns/
+            build/guest-installer/
+            build/gpu/bundle/reims-graphics.bundle/
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-mac
+          path: |
+            logs/*.log
+            build/abi/xnu-records/*.txt
+
   root:
+    needs: guest-build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       IDROID_LOCAL_DIR: ${{ github.workspace }}/work/local
       LOGS: ${{ github.workspace }}/logs
@@ -38,9 +81,15 @@ jobs:
         with:
           go-version-file: tools/fwprep/go.mod
           cache-dependency-path: tools/fwprep/go.sum
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: guest
+          path: build
       - name: Tools and the runner
         run: |
-          mkdir -p "$LOGS" "$IDROID_LOCAL_DIR"
+          mkdir -p "$LOGS" "$IDROID_LOCAL_DIR" build/guest
+          find build -type f -exec chmod 755 {} +
           sudo apt-get update -q >/dev/null
           sudo apt-get install -y -q g++-14 ninja-build zlib1g-dev tesseract-ocr python3-pil >/dev/null
           { uname -srm; getconf PAGESIZE; nproc; free -g; df -h /
@@ -86,10 +135,23 @@ jobs:
             timeout -k 5 60 scripts/run.sh --log load,missing $p > run.out 2>&1 && s=0 || s=$?
             tail -n 60 run.out; echo "== $p: exit $s"
           done 2>&1 | tee "$LOGS/run.log"
+      - name: Guest tests
+        if: always()
+        run: |
+          [ -e build/guest/hello ] || { echo "no guest programs"; exit 0; }
+          set -o pipefail
+          scripts/test-guest.sh 2>&1 | tee "$LOGS/guest.log"
+      - name: ABI tests, ikernel against XNU's records
+        if: always()
+        run: |
+          [ -e build/guest/hello ] || { echo "no guest programs"; exit 0; }
+          set -o pipefail
+          scripts/test-abi.sh 2>&1 | tee "$LOGS/abi.log"
       - name: Boot
         if: always()
         run: |
           [ -e "$IDROID_LOCAL_DIR/root/sbin/launchd" ] || exit 0
+          scripts/install-audio.sh; scripts/install-dns.sh; scripts/install-installer.sh
           scripts/test-boot.sh "${BOOT_SECONDS:-600}" "$LOGS"
       - uses: actions/upload-artifact@v7
         if: always()
