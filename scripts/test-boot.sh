@@ -73,7 +73,7 @@ while :; do
       sleep 8; look
     fi
     echo "-- swipe up"
-    timeout 20 python3 tools/panel.py wake swipe 0.5 0.98 0.5 0.3 0.3 || true
+    timeout 20 python3 tools/panel.py wake swipe 0.5 0.995 0.5 0.3 0.3 || true
     sleep 4; look
   fi
   [ -n "$N" ] || { echo "the system ended"; break; }

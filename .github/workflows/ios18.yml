@@ -260,6 +260,18 @@ jobs:
           [ -e "$IDROID_LOCAL_DIR/root/sbin/launchd" ] || exit 0
           scripts/install-audio.sh; scripts/install-dns.sh; scripts/install-installer.sh
           scripts/test-boot.sh "${BOOT_SECONDS:-600}" "$LOGS"
+      # Why iOS 18 shows its Lock Screen though SBDontLockEver is set: SpringBoard's registers where
+      # it has read the preference (x0), where it has chosen its first screen (x2: 0 the Lock Screen,
+      # 1 the Home Screen), and who then calls for a lock, an unlock or the cover sheet (lr).
+      - name: Lock Screen probes
+        if: ${{ !cancelled() && matrix.device == 'iPhone11,2' }}
+        run: |
+          [ -e "$IDROID_LOCAL_DIR/root/sbin/launchd" ] || exit 0
+          mkdir -p "$LOGS/probe"
+          scripts/test-boot.sh 110 "$LOGS/probe" --only SpringBoard --probe-after 300 \
+            --probe 1d87a2230:9 --probe 1d8aa8094:9 --probe 1d8e81548:20 --probe 1d8e87314:20 \
+            --probe 1d8a54218:20 --probe 1d8a54230:20
+          grep -a 'probe' "$LOGS/probe/boot.log" | head -100
       - name: Boot with the GPU
         if: always()
         run: |
