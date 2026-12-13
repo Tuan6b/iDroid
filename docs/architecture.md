@@ -156,6 +156,31 @@ larger and move it (`PanelView`: the view's rectangle grows, iPadOS's panel keep
 a touch lands where the finger is on the picture); the button in the corner gives the two
 fingers back to iPadOS for its own pinches.
 
+### An older phone: iPhone XS and XS Max on iOS 18 (experimental)
+
+`fwprep install -device iPhone11,2` (XS) or `iPhone11,6` (XS Max) makes a root out of
+iOS 18.7.9 (22H355). One IPSW has both, laid out as iOS 27's: a System volume, an OS cryptex
+and a device tree a board. They are phones to everything that asks (`identity::phone()`,
+`Device.phone()`); what differs comes from the firmware:
+
+- **Identity.** The identity file names the model, the A12's `hw.cpufamily`, the kernel's
+  version (Darwin 24.6, `xnu-11417`) and the panel: 1125×2436 (XS) or 1242×2688 (XS Max) at
+  458 ppi. `ikernel` reads it as it does an iPad's or a watch's.
+- **Shared cache.** `ios18CodePatches` in `tools/fwprep/cache.go` are iOS 27's CPU rendering
+  patches found again in this cache, chosen by its UUID. The words they replace are kept in
+  `idroid-restore` beside the cache, from which `ikernel` puts them back for the GPU.
+  `set_counter_rate` (`kernel/loader.cpp`) has its own addresses of the audio libraries' clock.
+- **System calls.** XNU 11417 has no Mach message id or trap whose number means something
+  else in iOS 27's, so nothing is chosen by firmware: the one table serves both. What only
+  iOS 27 calls (`pipe2`, `dup3`) iOS 18 does not know of.
+- **Metal.** The bundle answers the A12's feature profile (6) and the Apple families 1 to 5,
+  by `hw.cpufamily`; the A15's on every other machine.
+- **iDroid's guest programs** are built for iOS 18 (`IOS_MIN`), and run on both.
+
+There is no such device in CI: `.github/workflows/ios18.yml` installs this firmware on an
+arm64 Linux runner, runs its programs, the guest and ABI tests, and boots the whole system on
+the CPU with `scripts/test-boot.sh`, which reads the panel with `tesseract`.
+
 ## Hardware rendering
 
 On devices with a supported Vulkan driver, Metal commands go through

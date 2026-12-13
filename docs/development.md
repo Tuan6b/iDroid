@@ -63,8 +63,11 @@ IDROID_TARGET=local scripts/run.sh /usr/local/bin/foundation
 IDROID_TARGET=local scripts/test-guest.sh
 ```
 
-- `run.sh`, `test-guest.sh`, `test-host.sh` and `prepare-data.sh` support it. Booting the full
-  system, the app and the GPU scripts still take a device.
+- `run.sh`, `test-guest.sh`, `test-host.sh` and `prepare-data.sh` support it. The app and the GPU
+  scripts still take a device.
+- `scripts/test-boot.sh [SECONDS [LOG_DIR]]` boots the full system there on the CPU, swipes and
+  opens Settings, and writes what the panel reads as text (with `tesseract` and Pillow) and the
+  crashes of the boot. `tools/panel.py` works against it as against a device, with no `adb forward`.
 - The NDK has no arm64 Linux host build and the guest tests need the iOS SDK, so
   `build/android/ikernel`, `build/guest/` and `build/host/locktest` are usually built on
   another machine and copied over; the scripts run them as they are. `fwprep` is built on
