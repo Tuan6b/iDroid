@@ -7,10 +7,10 @@ Android device yet**, and no one has looked at its picture: what the panel shows
 
 ## Summary
 
-iOS 18.7.9 installs and boots to its **Home Screen** on the arm64 runner for both phones, drawn by
-the CPU and by Metal on a software GPU, and answers touches. **No app has been seen to open on it:**
-a tap on Settings, the one app tried, brings an alert that the app "Needs to Be Updated". The cause is
-found and a fix is committed, but **no boot has run with the fix**, because GitHub stopped the last run.
+iOS 18.7.9 installs and boots to its **Home Screen** for both phones on the arm64 runner, drawn by
+the CPU and by Metal on a software GPU, and answers touches. As the XS Max it also runs **on a real
+phone, drawn by its GPU, and its apps open**. The runner's table below is from before the fix for
+"Needs to Be Updated"; no run has been made with it since, because GitHub stopped the last one.
 
 | | iPhone XS | XS Max | iPhone14,7 (iOS 27.2.1, to compare) |
 | --- | --- | --- | --- |
@@ -34,6 +34,30 @@ each phone and then booted it over and over, so the likely reason is that use. W
 would be stopped too is not known: none has been started since, and what came after `57a47e6` was
 pushed so that it starts none (`[skip ci]`).
 
+## On a real phone
+
+An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 14 December, XS Max:
+
+| | `iDroid-57a47e6` (CI's) | the same, with `b15c6f9`'s ikernel built on the laptop |
+| --- | --- | --- |
+| Unpack the firmware | 2 min 23 s | 2 min 30 s |
+| First boot to the Home Screen | about 2 min | 1 to 2 min |
+| Apps | "Needs to Be Updated" for almost every one | open; Camera crashes |
+| How it ended | shut down by hand | still running |
+
+- **The fix works.** What opened is what the phone's user saw; the log has Camera's own process.
+- KNOWN-ISSUES.md says this chip fails the GPU check (tiann/iDroid#61). Here it passed, both times, and
+  no pipeline was refused in the second boot (`attachment format 542` was, twice, in the first).
+- **Camera** ends on `NSInvalidArgumentException` (a nil object in an array). Likely cause, not
+  proven: `fwprep`'s camera profile is for `CMCapture.framework/D27`, the iPhone 14's, and iOS 18 for
+  these phones has no such directory, so it is not written (`tools/fwprep/camera.go`).
+- `gpsd` crashed three times (signal 5), as on the runner.
+- **It is slow**, most of all at first. In the seconds with steady drawing the median was 24 frames a
+  second, and 51 in the last 30 of them; the best was 87. Six minutes in, ikernel and iOS took 2.4 cores
+  and the GPU's host 0.6, with 2.8 of 8 idle. The phone was hot (thermal status 3 to 4) and had some
+  6 GB swapped out. The early figures are too low: a script watching the logs was scanning iDroid's
+  files over and over in those minutes.
+
 ## Why no app opened on iOS 18
 
 The alert is the one SpringBoard has for a **32-bit app**, from reading iOS 18's code:
@@ -48,9 +72,9 @@ The boot log agrees: `kern.grade_cputype (unknown: settable)` 1,035 times in an 
 and never in iOS 27's. So this should have hit every app, not Settings alone.
 
 `kern.grade_cputype` now answers from what ikernel's loader runs, arm64e before arm64, on every firmware.
-The function was compiled and tried by itself on this laptop; `bootfixes` checks it in the guest. ikernel
-as a whole has not been built with it, and whether Settings then opens is the first thing to see. **A
-root that has already booted keeps the old answer** in LaunchServices' database, so use a fresh install.
+Apps open with it on a real phone (above). `bootfixes` checks it in the guest and has not run yet. A
+root that booted without the fix probably keeps the old answer in LaunchServices' database: the phone
+had a fresh install, so this was not tried.
 
 ## Phase 0: the firmware
 
@@ -150,20 +174,20 @@ crashed. "Start" was not pressed, so the download, the install and a boot from t
 
 ## Not tested
 
-- The fix for the alert above, in a real build and a boot.
+- The fix on the iPhone XS (iPhone11,2) and, on iOS 27, that nothing changed: no run since.
 - The rest of what came after `57a47e6`: the 1D view's patch has run by itself; `test-boot.sh`'s stack dump
   has only had its syntax checked.
-- Anything on a real Android phone or a real GPU driver; the camera; `install-ipa.sh`'s choice of
-  device (its syntax was checked, no more).
+- Sound, network and rotation on iOS 18; `install-ipa.sh`'s choice of device (its syntax was checked,
+  no more).
 - The sizes `installWeights` and `storageNeeded` in `Device.java` are estimates.
 
 ## Next steps
 
 1. Ask GitHub Support why run [49182969243] was blocked, and wait for the answer before starting
    another. If runs come back, let `ios18.yml` run by hand only: it fetches three firmwares a push.
-2. Run `ios18.yml`: does `bootfixes` pass, and does Settings open on both phones?
-3. Try the APK on a phone: install, boot and touch with a real GPU. `iDroid-57a47e6` does not have the
-   fix; it needs a new build.
+2. Run `ios18.yml`: does `bootfixes` pass, do apps open on both phones, and is iOS 27 as it was?
+3. The camera's profile for iOS 18's phones. Then the speed: the app offers its lower resolutions to the
+   iPhone 14 only (`Kernel.java`, `device == Device.PHONE`), and the XS Max draws 1242x2688.
 4. Before any merge upstream: drop `ios18-xs` from the push branches of `test.yml` and `apk.yml`, and
    expect a conflict in `stageSystemApps` with upstream's `2a235a4`.
 
