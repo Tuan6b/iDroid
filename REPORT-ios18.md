@@ -66,14 +66,27 @@ An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 
   screen's scale among them, and later checks its own version only (`_MGRebuildCache`): the phone's copy
   still said 3. The app now deletes that copy when the drawing size differs from the last boot's. The
   iPhone 14's 2x and other widths come the same way, so iOS 27 should have had this too (not tried).
-  The fix has not been booted yet.
-- **Motion still lags**, at 2x too by its user's word (that boot's log was overwritten). With iDroid's
-  30 Hz limit, at 3x, the busiest seconds had 25 to 28 frames: the limit itself. The GPU's host spent
-  some 2% of the time in backboardd's calls, so it is not the one that is full. Minutes after iOS ended
-  the phone held its fastest core at 1.77 of 2.80 GHz, and soon after that no longer.
+  With the fix the phone's copy went from 3 to 2 and from 458 to 305 ppi, and its user sees the normal
+  size.
+- **Motion**, frames a second in the seconds that drew (the sessions did different things, and the
+  first had the script above running):
+
+  | | median | busiest quarter | swap to picture, worst tenth |
+  | --- | --- | --- | --- |
+  | 3x, 120 Hz | 30 | 59 | 267 ms |
+  | 3x, 30 Hz limit | 18 | 29 | 31 ms |
+  | 2x, 60 Hz limit | 36 | 52 | 34 ms |
+
+- **What is full is the processor**: 5 to 7 of the phone's 8 cores in use, their limits about a tenth
+  down from the heat. iDroid had 2.5 to 4 of them. `kswapd0` was at 0.7 of one (some 5 GB swapped out).
+- **`appprotectiond` never stopped**: 0.55 to 0.6 of a core, and `launchd` 0.2 with it. It keeps a
+  connection to `com.apple.dmd` and makes another at once when that fails, and fwprep had `dmd` off.
+  It starts on demand now, as `intelligentroutingd` and `generativeexperiencesd` do for the same reason;
+  fwprep's tests for this pass on the phone. Not booted yet.
+- **Files crashes** as it opens (`DOCBrowserNavigationDataSource.swift:936`). Not looked into.
 - **iOS 18's connections work.** Its own services (`itunesstored`, `trustd`, `geod`, `locationd`, `mobileassetd`)
-  held connections to port 443 outside the phone, each matched to its process. A page in Safari, and
-  libc's `getaddrinfo` (tiann/iDroid#210), were not checked. iOS shows Wi-Fi off all the same, as iOS 27
+  held connections to port 443 outside the phone, each matched to its process, and the app's Network
+  diagnostics passed: en0's IPv4, libc's `getaddrinfo` and HTTPS. iOS shows Wi-Fi off all the same, as iOS 27
   does (KNOWN-ISSUES.md).
 - **The App Store still says it cannot connect**, though its own daemon has a connection. The cause is
   not found, nor was it checked whether iOS tells the store that it is offline, as people report
