@@ -57,6 +57,14 @@ An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 
   and the GPU's host 0.6, with 2.8 of 8 idle. The phone was hot (thermal status 3 to 4) and had some
   6 GB swapped out. The early figures are too low: a script watching the logs was scanning iDroid's
   files over and over in those minutes.
+- **The picture comes late**: from the frame iOS hands over to the picture being ready took 34 ms at the
+  median, 178 ms or more in a tenth of the readings and 995 ms at worst, over the first nine minutes.
+  The XS Max draws the most pixels of the phones, and the app offered its lower resolution to the
+  iPhone 14 only. `5c0a77e` offers it to both XS models (the Max at 828x1792, the iPhone XR's); its
+  sizes are tested, the speed and the look at 2x are not yet.
+- **The App Store cannot connect.** Not looked into here. Upstream has the same report on iOS 27 after
+  the store's daemons were given back (tiann/iDroid#859), and what the store serves is encrypted and
+  would not run. An unencrypted `.ipa` goes in by sharing it to iDroid.
 
 ## Why no app opened on iOS 18
 
@@ -186,8 +194,8 @@ crashed. "Start" was not pressed, so the download, the install and a boot from t
 1. Ask GitHub Support why run [49182969243] was blocked, and wait for the answer before starting
    another. If runs come back, let `ios18.yml` run by hand only: it fetches three firmwares a push.
 2. Run `ios18.yml`: does `bootfixes` pass, do apps open on both phones, and is iOS 27 as it was?
-3. The camera's profile for iOS 18's phones. Then the speed: the app offers its lower resolutions to the
-   iPhone 14 only (`Kernel.java`, `device == Device.PHONE`), and the XS Max draws 1242x2688.
+3. The XS Max at 2x on the phone: how much later is the picture than iOS's frame, against the figures above?
+   Then the camera's profile for iOS 18's phones.
 4. Before any merge upstream: drop `ios18-xs` from the push branches of `test.yml` and `apk.yml`, and
    expect a conflict in `stageSystemApps` with upstream's `2a235a4`.
 
