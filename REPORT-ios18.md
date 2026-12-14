@@ -62,7 +62,12 @@ An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 
   The XS Max draws the most pixels of the phones, and the app offered its lower resolution to the
   iPhone 14 only. `5c0a77e` offers it to both XS models (the Max at 828x1792, the iPhone XR's); its
   sizes are tested, the speed and the look at 2x are not yet.
-- **The App Store cannot connect.** Not looked into here. Upstream has the same report on iOS 27 after
+- **iOS 18 is online.** Its own services (`itunesstored`, `trustd`, `geod`, `locationd`, `mobileassetd`)
+  held connections to port 443 outside the phone, each matched to its process. A page in Safari, and
+  libc's `getaddrinfo` (tiann/iDroid#210), were not checked. iOS shows Wi-Fi off all the same, as iOS 27
+  does (KNOWN-ISSUES.md).
+- **The App Store still says it cannot connect**, so not for want of a network: the store's own daemon
+  has one. The cause is not found. Upstream has the same report on iOS 27 after
   the store's daemons were given back (tiann/iDroid#859), and what the store serves is encrypted and
   would not run. An unencrypted `.ipa` goes in by sharing it to iDroid.
 
@@ -185,7 +190,7 @@ crashed. "Start" was not pressed, so the download, the install and a boot from t
 - The fix on the iPhone XS (iPhone11,2) and, on iOS 27, that nothing changed: no run since.
 - The rest of what came after `57a47e6`: the 1D view's patch has run by itself; `test-boot.sh`'s stack dump
   has only had its syntax checked.
-- Sound, network and rotation on iOS 18; `install-ipa.sh`'s choice of device (its syntax was checked,
+- Sound and rotation on iOS 18; `install-ipa.sh`'s choice of device (its syntax was checked,
   no more).
 - The sizes `installWeights` and `storageNeeded` in `Device.java` are estimates.
 
