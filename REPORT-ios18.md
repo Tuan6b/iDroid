@@ -62,12 +62,13 @@ An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 
   The XS Max draws the most pixels of the phones, and the app offered its lower resolution to the
   iPhone 14 only. `5c0a77e` offers it to both XS models (the Max at 828x1792, the iPhone XR's); its
   sizes are tested, the speed and the look at 2x are not yet.
-- **iOS 18 is online.** Its own services (`itunesstored`, `trustd`, `geod`, `locationd`, `mobileassetd`)
+- **iOS 18's connections work.** Its own services (`itunesstored`, `trustd`, `geod`, `locationd`, `mobileassetd`)
   held connections to port 443 outside the phone, each matched to its process. A page in Safari, and
   libc's `getaddrinfo` (tiann/iDroid#210), were not checked. iOS shows Wi-Fi off all the same, as iOS 27
   does (KNOWN-ISSUES.md).
-- **The App Store still says it cannot connect**, so not for want of a network: the store's own daemon
-  has one. The cause is not found. Upstream has the same report on iOS 27 after
+- **The App Store still says it cannot connect**, though its own daemon has a connection. The cause is
+  not found, nor was it checked whether iOS tells the store that it is offline, as people report
+  upstream for iOS 27 (tiann/iDroid#210). Upstream has this failure on iOS 27 too, after
   the store's daemons were given back (tiann/iDroid#859), and what the store serves is encrypted and
   would not run. An unencrypted `.ipa` goes in by sharing it to iDroid.
 
