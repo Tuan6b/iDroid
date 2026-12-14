@@ -61,7 +61,16 @@ An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 
   median, 178 ms or more in a tenth of the readings and 995 ms at worst, over the first nine minutes.
   The XS Max draws the most pixels of the phones, and the app offered its lower resolution to the
   iPhone 14 only. `5c0a77e` offers it to both XS models (the Max at 828x1792, the iPhone XR's); its
-  sizes are tested, the speed and the look at 2x are not yet.
+  sizes are tested.
+- **At 2x everything was 1.5 times too big.** iOS saves MobileGestalt's answers at its first boot, the
+  screen's scale among them, and later checks its own version only (`_MGRebuildCache`): the phone's copy
+  still said 3. The app now deletes that copy when the drawing size differs from the last boot's. The
+  iPhone 14's 2x and other widths come the same way, so iOS 27 should have had this too (not tried).
+  The fix has not been booted yet.
+- **Motion still lags**, at 2x too by its user's word (that boot's log was overwritten). With iDroid's
+  30 Hz limit, at 3x, the busiest seconds had 25 to 28 frames: the limit itself. The GPU's host spent
+  some 2% of the time in backboardd's calls, so it is not the one that is full. Minutes after iOS ended
+  the phone held its fastest core at 1.77 of 2.80 GHz, and soon after that no longer.
 - **iOS 18's connections work.** Its own services (`itunesstored`, `trustd`, `geod`, `locationd`, `mobileassetd`)
   held connections to port 443 outside the phone, each matched to its process. A page in Safari, and
   libc's `getaddrinfo` (tiann/iDroid#210), were not checked. iOS shows Wi-Fi off all the same, as iOS 27

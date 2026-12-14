@@ -94,6 +94,14 @@ final class Kernel {
                 cmd.add("--phone-display");
                 cmd.add(display.spec());
             }
+            // iOS saves MobileGestalt's answers at its first boot, the screen's scale among them, and checks
+            // only its own version later: at another size it must ask again, or it lays out 3x on 2x pixels.
+            String spec = display == null ? "" : display.spec(), booted = "booted-" + device.name();
+            if (!spec.equals(prefs.getString(booted, null))) {
+                new File(home, "root/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache"
+                        + "/Library/Caches/com.apple.MobileGestalt.plist").delete();
+                prefs.edit().putString(booted, spec).apply();
+            }
         } else if (device == Device.MAC) {
             int[] geom = Device.macPanelGeometry(c);
             cmd.add("--panel");
