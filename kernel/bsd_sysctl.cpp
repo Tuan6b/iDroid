@@ -294,6 +294,8 @@ constexpr int kIfCountOid[] = {4, 18, 0, 1, 1};  // Darwin net/if_mib.h
 constexpr int kResolve4Oid = 0x1fff;  // net.idroid.resolve4 (bypassing g_dyn)
 constexpr int kProcCpuType = 0x1ffe;  // sysctl.proc_cputype, optionally followed by a guest PID
 constexpr char kProcCpuTypeName[] = "sysctl.proc_cputype";
+constexpr int kGradeCpuType = 0x1ffd;  // kern.grade_cputype
+constexpr char kGradeCpuTypeName[] = "kern.grade_cputype";
 constexpr char kResolve4Name[] = "net.idroid.resolve4";
 
 Sys read_proc_cputype(int32_t target, uint64_t oldp, uint64_t oldlenp, uint64_t newp) {
@@ -419,6 +421,23 @@ Sys kern_procargs2(int32_t pid, uint64_t oldp, uint64_t oldlenp, uint64_t newp) 
 
 }  // namespace
 
+// kern.grade_cputype: the caller writes {cputype, cpusubtype} and reads how well this machine
+// runs such code, 0 for not at all; what loader.cpp runs, arm64e before arm64. iOS 18's installd
+// asks it of every app, and SpringBoard does not open one that gets 0.
+static Sys grade_cputype(const uint64_t* a) {
+  uint32_t type[2] = {};
+  if (a[4]) {
+    if (a[5] < sizeof type) return Sys::fail(d::EINVAL_);
+    if (!copy_in(type, a[4], sizeof type)) return Sys::fail(d::EFAULT_);
+  }
+  uint32_t sub = type[1] & 0x00ffffff;  // without the capability bits
+  int32_t grade = type[0] != 0x0100000c || sub > 2 ? 0 : sub == 2 ? 2 : 1;
+  Dyn answer = {};
+  answer.len = sizeof grade;
+  memcpy(answer.val, &grade, sizeof grade);
+  return dyn_read(answer, a[2], a[3]);
+}
+
 // sysctl(int* name, u_int namelen, void* oldp, size_t* oldlenp, void* newp, size_t newlen)
 Sys sysctl(Ctx&, const uint64_t* a) {
   if (!g_boottime.sec) g_boottime.sec = time(nullptr) - 60;
@@ -429,14 +448,17 @@ Sys sysctl(Ctx&, const uint64_t* a) {
     const char* nm = reinterpret_cast<const char*>(a[4]);
     size_t nl = a[5];
     while (nl && nm[nl - 1] == 0) --nl;
-    if (nl == sizeof(kProcCpuTypeName) - 1 && !memcmp(nm, kProcCpuTypeName, nl)) {
+    const int* fixed = nl == sizeof(kProcCpuTypeName) - 1 && !memcmp(nm, kProcCpuTypeName, nl) ? &kProcCpuType
+                       : nl == sizeof(kGradeCpuTypeName) - 1 && !memcmp(nm, kGradeCpuTypeName, nl) ? &kGradeCpuType
+                                                                                                  : nullptr;
+    if (fixed) {
       if (!a[3]) return a[2] ? Sys::fail(d::EFAULT_) : Sys::ok();
-      uint64_t len = sizeof kProcCpuType, cap = 0;
+      uint64_t len = sizeof *fixed, cap = 0;
       if (a[2] && !copy_in(&cap, a[3], 8)) return Sys::fail(d::EFAULT_);
       if (!copy_out(a[3], &len, 8)) return Sys::fail(d::EFAULT_);
       if (!a[2]) return Sys::ok();
       if (cap < len) return Sys::fail(d::ENOMEM_);
-      return copy_out(a[2], &kProcCpuType, len) ? Sys::ok() : Sys::fail(d::EFAULT_);
+      return copy_out(a[2], fixed, len) ? Sys::ok() : Sys::fail(d::EFAULT_);
     }
     if (nl == sizeof(kIfCountName) - 1 && !memcmp(nm, kIfCountName, nl)) {
       uint64_t cap = 0, size = sizeof kIfCountOid;
@@ -486,6 +508,7 @@ Sys sysctl(Ctx&, const uint64_t* a) {
     return Sys::ok();
   }
   if (n == 1 && name[0] == kResolve4Oid) return resolve4(a);
+  if (n == 1 && name[0] == kGradeCpuType) return grade_cputype(a);
   if ((n == 1 || n == 2) && name[0] == kProcCpuType)
     return read_proc_cputype(n == 2 ? name[1] : proc::self_pid(), a[2], a[3], a[4]);
   if (n == 1 && name[0] >= kDynBase && name[0] < kDynBase + g_ndyn) {
@@ -528,6 +551,7 @@ Sys sysctlbyname(Ctx&, const uint64_t* a) {
   if (a[1] == sizeof(kResolve4Name) - 1 && !memcmp(nm, kResolve4Name, a[1])) return resolve4(a);
   if (a[1] == sizeof(kProcCpuTypeName) - 1 && !memcmp(nm, kProcCpuTypeName, a[1]))
     return read_proc_cputype(proc::self_pid(), a[2], a[3], a[4]);
+  if (a[1] == sizeof(kGradeCpuTypeName) - 1 && !memcmp(nm, kGradeCpuTypeName, a[1])) return grade_cputype(a);
   const Entry* e = by_name(nm, a[1]);
   if (!e) {
     Dyn* dv = dyn_find(nm, a[1]);

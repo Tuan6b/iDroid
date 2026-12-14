@@ -176,6 +176,30 @@ int main(void) {
     bad += !ok;
   }
 
+  {
+    // installd (iOS 18) asks this of every app's Mach-O: {cputype, cpusubtype} in, a grade out.
+    static const struct { int32_t type[2]; int runs; } kCases[] = {
+        {{0x0100000c, (int32_t)0x80000002}, 1}, {{0x0100000c, 0}, 1}, {{0x01000007, 3}, 0}, {{0, 0}, 0}};
+    int ok = 1, oid[2], grades[4];
+    size_t oid_len = 2;
+    ok &= sysctlnametomib("kern.grade_cputype", oid, &oid_len) == 0;
+    for (int i = 0; ok && i < 4; ++i) {
+      int32_t g = -1, g2 = -1;
+      size_t len = sizeof g, len2 = sizeof g2;
+      ok &= sysctlbyname("kern.grade_cputype", &g, &len, (void*)kCases[i].type, 8) == 0 && len == 4;
+      ok &= sysctl(oid, (u_int)oid_len, &g2, &len2, (void*)kCases[i].type, 8) == 0 && g2 == g;
+      ok &= (g > 0) == kCases[i].runs;
+      grades[i] = g;
+    }
+    ok = ok && grades[0] > grades[1];  // arm64e's slice is the one to take
+    int32_t g = 0;
+    size_t len = sizeof g;
+    errno = 0;
+    ok &= sysctlbyname("kern.grade_cputype", &g, &len, (void*)kCases[0].type, 4) == -1 && errno == EINVAL;
+    printf("grade_cputype: %s\n", ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
   // 1. PROC_PIDPATHINFO return value & multithreaded safety.
   {
     pthread_t th[4];
