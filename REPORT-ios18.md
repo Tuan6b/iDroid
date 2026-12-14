@@ -82,7 +82,9 @@ An Android 16 phone with a Snapdragon 7 Gen 4 (Adreno, the phone's own driver), 
 - **`appprotectiond` never stopped**: 0.55 to 0.6 of a core, and `launchd` 0.2 with it. It keeps a
   connection to `com.apple.dmd` and makes another at once when that fails, and fwprep had `dmd` off.
   It starts on demand now, as `intelligentroutingd` and `generativeexperiencesd` do for the same reason;
-  fwprep's tests for this pass on the phone. Not booted yet.
+  fwprep's tests for this pass on the phone. Booted with it, three minutes after the Home Screen:
+  `appprotectiond` 0, `launchd` 0.02 of a core, `dmd` there and idle, and 3.0 to 4.4 of the phone's cores
+  in use against 6.3 to 7.1 before (two readings of 10 s each, not of the same actions).
 - **Files crashes** as it opens (`DOCBrowserNavigationDataSource.swift:936`). Not looked into.
 - **iOS 18's connections work.** Its own services (`itunesstored`, `trustd`, `geod`, `locationd`, `mobileassetd`)
   held connections to port 443 outside the phone, each matched to its process, and the app's Network
