@@ -9,44 +9,48 @@ Android device yet**, and no one has looked at its picture: what the panel shows
 
 iOS 18.7.9 installs and boots to its **Home Screen** on the arm64 runner for both phones, drawn by
 the CPU and by Metal on a software GPU, and answers touches. **No app has been seen to open on it:**
-a tap on Settings, the one app tried, brings an alert that the app "Needs to Be Updated".
+a tap on Settings, the one app tried, brings an alert that the app "Needs to Be Updated". The cause is
+found and a fix is committed, but **no boot has run with the fix**, because GitHub stopped the last run.
 
 | | iPhone XS | XS Max | iPhone14,7 (iOS 27.2.1, to compare) |
 | --- | --- | --- | --- |
 | Install, `run.sh` | passes | passes | passes |
 | Boot, CPU | Home Screen | Home Screen | Home Screen |
 | Boot, Metal on lavapipe | Home Screen | Home Screen | Home Screen |
-| Settings opens, CPU | 0 of 9 taps | 0 of 11 | 11 of 11 |
-| Settings opens, Metal | 0 of 8 taps | 0 of 10 | 10 of 11 |
+| Settings opens, CPU | no | no | 11 of 11 taps |
+| Settings opens, Metal | no | no | 10 of 11 taps |
 | Guest tests that fail | none | none | none |
+
+The alert stays up once it is there, so iOS 18's "no" is one real try a boot: four in all.
 
 All of it is run [49178405878] (`57a47e6`), green on all three; artifacts `logs-<device>`. The same
 commit passes the Test workflow ([49178405900]) and the APK workflow ([49178405946]).
 `locktest (host)` is listed as failed there because that workflow does not build it; Test does.
 
-**GitHub has stopped the runs.** The last one, [49182969243], was cancelled after eight minutes with
-the note "repository invocation blocked", which no one here asked for. GitHub does not document the
-message. It was the 34th run on this fork since 13 December, and many of them fetched an 8 to 11 GB
-firmware for each phone and then booted it over and over, so the likely reason is that use. Nothing
-has been started since, and the commits after `57a47e6` were pushed with `[skip ci]`.
+**GitHub stopped the last run.** [49182969243] was cancelled after eight minutes with the note
+"repository invocation blocked", which no one here asked for. GitHub does not document the message. It
+was the 34th run on this fork since 13 December, and many of them fetched an 8 to 11 GB firmware for
+each phone and then booted it over and over, so the likely reason is that use. Whether the next run
+would be stopped too is not known: none has been started since, and what came after `57a47e6` was
+pushed so that it starts none (`[skip ci]`).
 
-## Open: no app opens on iOS 18
+## Why no app opened on iOS 18
 
-What is known, from reading iOS 18's own code:
+The alert is the one SpringBoard has for a **32-bit app**, from reading iOS 18's code:
 
-- The alert is SpringBoard's `SBApplicationSignatureVersionUnsupportedAlertItem`: its answer to trust
-  state 9 of FrontBoard.
-- FrontBoard gives state 9 for one error only, `0xe8008029` from `MISValidateSignature`: a code
-  signature of a version that is no longer supported.
-- It asks that only of an app that LaunchServices does not call a system app and whose profile it has
-  as validated. Settings should be neither, so its LaunchServices record, which
-  probably comes from installd, is the first suspect.
-- libmis asks the kernel whether code is in the trust cache with AMFI call 95. ikernel does not
-  implement it (`ENOSYS`). iOS 27 makes the call 1,228 times in a boot; iOS 18 never does.
+1. SpringBoard shows it for an app whose `compatibilityState` in LaunchServices is 2.
+2. installd gives 2 to an app whose program does not match this CPU (`MIMachOFileMatchesMyArchitecture`).
+3. It asks the kernel: it writes the program's CPU type to the sysctl `kern.grade_cputype` and reads
+   back a grade, where 0 is "does not run here".
+4. ikernel did not know the name. It kept the value, said the call had worked and left the answer at 0.
 
-What is not known: what the record says, and why. No fix is committed, as it would be a guess. The
-run that was cut off was to say it: `lab/trust.sh` on the branch `ios18-lab` boots with
-`OS_ACTIVITY_DT_MODE=1` for SpringBoard, lsd and installd, so FrontBoard logs the reason itself.
+The boot log agrees: `kern.grade_cputype (unknown: settable)` 1,035 times in an iOS 18 phone's first boot,
+and never in iOS 27's. So this should have hit every app, not Settings alone.
+
+`kern.grade_cputype` now answers from what ikernel's loader runs, arm64e before arm64, on every firmware.
+The function was compiled and tried by itself on this laptop; `bootfixes` checks it in the guest. ikernel
+as a whole has not been built with it, and whether Settings then opens is the first thing to see. **A
+root that has already booted keeps the old answer** in LaunchServices' database, so use a fresh install.
 
 ## Phase 0: the firmware
 
@@ -146,21 +150,22 @@ crashed. "Start" was not pressed, so the download, the install and a boot from t
 
 ## Not tested
 
+- The fix for the alert above, in a real build and a boot.
+- The rest of what came after `57a47e6`: the 1D view's patch has run by itself; `test-boot.sh`'s stack dump
+  has only had its syntax checked.
 - Anything on a real Android phone or a real GPU driver; the camera; `install-ipa.sh`'s choice of
   device (its syntax was checked, no more).
 - The sizes `installWeights` and `storageNeeded` in `Device.java` are estimates.
-- The commits after `57a47e6` together. The 1D view's patch has run by itself; `test-boot.sh`'s stack
-  dump has only had its syntax checked.
 
 ## Next steps
 
 1. Ask GitHub Support why run [49182969243] was blocked, and wait for the answer before starting
    another. If runs come back, let `ios18.yml` run by hand only: it fetches three firmwares a push.
-2. Run `lab/trust.sh`, or the same options on a phone, and fix what makes Settings look like an old app.
-3. Try the APK on a phone: install, boot and touch with a real GPU.
+2. Run `ios18.yml`: does `bootfixes` pass, and does Settings open on both phones?
+3. Try the APK on a phone: install, boot and touch with a real GPU. `iDroid-57a47e6` does not have the
+   fix; it needs a new build.
 4. Before any merge upstream: drop `ios18-xs` from the push branches of `test.yml` and `apk.yml`, and
    expect a conflict in `stageSystemApps` with upstream's `2a235a4`.
-5. Delete the branch `ios18-lab` when 2 is done: it is for experiments only.
 
 [49141934946]: https://github.com/Tuan6b/iDroid/actions/runs/49141934946
 [49144719569]: https://github.com/Tuan6b/iDroid/actions/runs/49144719569
