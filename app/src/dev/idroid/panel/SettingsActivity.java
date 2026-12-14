@@ -209,13 +209,14 @@ public final class SettingsActivity extends Activity {
                         button.post(this::render);
                     });
         }
-        if (current == Device.PHONE) {  // the layouts are the iPhone 14's
+        if (current.phone()) {
             android.content.SharedPreferences prefs = getSharedPreferences(PhoneDisplay.PREFS, MODE_PRIVATE);
-            PhoneDisplay display = new PhoneDisplay(prefs.getInt(PhoneDisplay.WIDTH, 390),
-                    prefs.getInt(PhoneDisplay.SCALE, 3));
+            PhoneDisplay display = PhoneDisplay.of(current == Device.PHONE, current.panelWidth, current.aspect,
+                    prefs.getInt(PhoneDisplay.WIDTH, 390), prefs.getInt(PhoneDisplay.SCALE, 3), false);
             LinearLayout screen = group(getString(R.string.phone_display));
-            row(screen, getString(R.string.phone_zoom), getString(R.string.phone_points, display.points),
-                    v -> chooseDisplay(prefs, display, true));
+            if (!display.own)  // the other widths are the iPhone 14's
+                row(screen, getString(R.string.phone_zoom), getString(R.string.phone_points, display.points),
+                        v -> chooseDisplay(prefs, display, true));
             row(screen, getString(R.string.phone_quality), qualityLabel(display),
                     v -> chooseDisplay(prefs, display, false));
             // The default is worth knowing only while these still are; a choice just made says what it takes.
@@ -333,11 +334,12 @@ public final class SettingsActivity extends Activity {
             int n = choices[i];
             if (n == (zoom ? current.points : current.quality)) checked = i;
             labels[i] = zoom ? getString(R.string.phone_points, n)
-                    : qualityLabel(new PhoneDisplay(current.points, n));
+                    : qualityLabel(current.at(n));
         }
         ui.choose(getString(zoom ? R.string.phone_zoom : R.string.phone_quality), labels, checked, which -> {
             prefs.edit().putInt(zoom ? PhoneDisplay.WIDTH : PhoneDisplay.SCALE, choices[which]).apply();
-            hint = getString(R.string.phone_next_boot);
+            // (phone_next_boot also names the iPhone 14's default.)
+            hint = getString(current.own ? R.string.display_next_boot : R.string.phone_next_boot);
             render();
         });
     }
